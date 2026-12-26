@@ -12,7 +12,6 @@ export default function Home() {
             </Head>
             <main className="site">
                 <nav className="nav">
-                    <Link href="/" className="brand">F<span>•</span></Link>
                     <div className="navlinks">
                         <Link href="/about">About</Link>
                         <Link href="/contact">Contact</Link>
