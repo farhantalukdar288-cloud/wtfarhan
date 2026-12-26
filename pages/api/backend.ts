@@ -6,6 +6,9 @@ const SUPABASE_KEY = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim();
 const GEMINI_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const ADMIN_PASS = '20090401';
 const MODELS = ['gemini-3-flash-preview', 'gemini-2.5-pro'];
+
+const UNAVAILABLE_MSG = 'AI is currently unavailable. Please try again later.';
+
 async function callGeminiWithFallback(contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }>) {
   let lastError = 'Gemini API error';
 
@@ -81,7 +84,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // 1. AI Chat
     if (cleanPath === '/api/chat' && httpMethod === 'POST') {
       if (!GEMINI_KEY) {
-        return res.status(500).json({ error: 'GEMINI_API_KEY is missing in environment variables.' });
+        return res.json({ text: UNAVAILABLE_MSG, reply: UNAVAILABLE_MSG });
       }
 
       const rawMsgs = Array.isArray(body.messages) ? body.messages : [];
@@ -138,11 +141,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         });
       }
 
-      const aiData = await callGeminiWithFallback(contents);
+      let reply = UNAVAILABLE_MSG;
 
-      const reply =
-        aiData?.candidates?.at(0)?.content?.parts?.at(0)?.text ||
-        'I could not generate a reply right now.';
+      try {
+        const aiData = await callGeminiWithFallback(contents);
+        reply =
+          aiData?.candidates?.at(0)?.content?.parts?.at(0)?.text ||
+          UNAVAILABLE_MSG;
+      } catch (aiErr: any) {
+        console.error('GEMINI ERROR:', aiErr?.message || aiErr);
+        reply = UNAVAILABLE_MSG;
+      }
 
       if (body.sessionId) {
         const savedMessages = [
