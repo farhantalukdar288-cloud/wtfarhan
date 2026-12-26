@@ -107,12 +107,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           ? cleanMsgs.slice(0, -1).slice(-10)
           : cleanMsgs.slice(-10);
 
+      const serializedProfile = JSON.stringify(MASTER_PROFILE_SEED, null, 2);
+
       const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [
         {
           role: 'user',
           parts: [
             {
-              text: `SYSTEM RULES:\n${MASTER_PROFILE_RULES}\n\nMASTER PROFILE ABOUT FARHAN:\n${MASTER_PROFILE_SEED}`,
+              text: `SYSTEM RULES:\n${MASTER_PROFILE_RULES}\n\nMASTER PROFILE ABOUT FARHAN:\n${serializedProfile}`,
             },
           ],
         },
