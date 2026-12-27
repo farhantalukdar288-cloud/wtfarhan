@@ -2453,3 +2453,41 @@ footer {
   white-space: nowrap;
   border: 1px solid rgba(255, 255, 255, 0.2);
 }
+.catch-mini-map {
+  position: relative;
+  height: 92px;
+  border-radius: 12px;
+  overflow: hidden;
+  margin: 8px 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.catch-mini-map img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.catch-mini-pin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: #ef4444;
+  border: 2px solid #fff;
+}
+
+.catch-mini-tag {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(10, 12, 16, 0.82);
+  color: #f8fafc;
+}
