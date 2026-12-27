@@ -2348,3 +2348,10 @@ footer {
     padding: 20px;
   }
 }
+.brand {
+  display: none !important;
+}
+
+.nav {
+  justify-content: flex-end;
+}
