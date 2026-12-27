@@ -48,31 +48,32 @@ export default function Snowfall() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
+    // Denser snowfall, while keeping the mobile particle count reasonable.
     const getFlakeCount = () => {
       const isMobile = width < 768;
-      if (prefersReducedMotion) return isMobile ? 16 : 26;
-      return isMobile ? 54 : 96;
+      if (prefersReducedMotion) return isMobile ? 22 : 34;
+      return isMobile ? 92 : 156;
     };
 
     const createFlake = (randomY = true): Flake => {
       const roll = Math.random();
       let layer: Layer = 'mid';
-      if (roll < 0.48) layer = 'far';
-      else if (roll > 0.86) layer = 'near';
+      if (roll < 0.42) layer = 'far';
+      else if (roll > 0.76) layer = 'near';
 
       if (layer === 'far') {
-        const r = 0.8 + Math.random() * 1.0;
+        const r = 0.9 + Math.random() * 1.15;
         return {
           layer,
           x: Math.random() * width,
           y: randomY ? Math.random() * height : -14 - Math.random() * 50,
           r,
-          speedY: 0.32 + Math.random() * 0.32,
-          windFactor: 0.45,
-          swayAmp: 0.18 + Math.random() * 0.2,
+          speedY: 0.38 + Math.random() * 0.38,
+          windFactor: 0.5,
+          swayAmp: 0.2 + Math.random() * 0.24,
           swayFreq: 0.008 + Math.random() * 0.007,
           phase: Math.random() * Math.PI * 2,
-          alpha: 0.18 + Math.random() * 0.2,
+          alpha: 0.24 + Math.random() * 0.22,
           squash: 1,
           rotation: 0,
           rotSpeed: 0,
@@ -80,39 +81,39 @@ export default function Snowfall() {
       }
 
       if (layer === 'near') {
-        const r = 3.2 + Math.random() * 2.2;
+        const r = 3.8 + Math.random() * 2.8;
         return {
           layer,
           x: Math.random() * width,
           y: randomY ? Math.random() * height : -24 - Math.random() * 70,
           r,
-          speedY: 1.05 + Math.random() * 0.65,
-          windFactor: 1.35,
-          swayAmp: 0.55 + Math.random() * 0.45,
+          speedY: 1.15 + Math.random() * 0.8,
+          windFactor: 1.45,
+          swayAmp: 0.65 + Math.random() * 0.55,
           swayFreq: 0.012 + Math.random() * 0.009,
           phase: Math.random() * Math.PI * 2,
-          alpha: 0.14 + Math.random() * 0.18,
+          alpha: 0.2 + Math.random() * 0.2,
           squash: 0.78 + Math.random() * 0.22,
           rotation: Math.random() * Math.PI * 2,
-          rotSpeed: (Math.random() - 0.5) * 0.012,
+          rotSpeed: (Math.random() - 0.5) * 0.014,
         };
       }
 
-      const r = 1.6 + Math.random() * 1.4;
+      const r = 1.8 + Math.random() * 1.7;
       return {
         layer,
         x: Math.random() * width,
         y: randomY ? Math.random() * height : -16 - Math.random() * 40,
         r,
-        speedY: 0.62 + Math.random() * 0.45,
-        windFactor: 0.85,
-        swayAmp: 0.35 + Math.random() * 0.35,
+        speedY: 0.72 + Math.random() * 0.55,
+        windFactor: 0.95,
+        swayAmp: 0.4 + Math.random() * 0.4,
         swayFreq: 0.01 + Math.random() * 0.008,
         phase: Math.random() * Math.PI * 2,
-        alpha: 0.36 + Math.random() * 0.34,
+        alpha: 0.42 + Math.random() * 0.36,
         squash: 0.86 + Math.random() * 0.14,
         rotation: Math.random() * Math.PI * 2,
-        rotSpeed: (Math.random() - 0.5) * 0.008,
+        rotSpeed: (Math.random() - 0.5) * 0.009,
       };
     };
 
@@ -127,9 +128,7 @@ export default function Snowfall() {
         flakes = Array.from({ length: targetCount }, () => createFlake(true));
       } else if (prevWidth > 0) {
         const ratio = width / prevWidth;
-        for (const f of flakes) {
-          f.x *= ratio;
-        }
+        for (const f of flakes) f.x *= ratio;
       }
     };
 
@@ -150,10 +149,9 @@ export default function Snowfall() {
         beatValue = Number.isFinite(rawBeat) ? Math.max(0, Math.min(1, rawBeat)) : 0;
       }
 
-      // Soft rolling wind gusts across the screen
       const gust =
-        Math.sin(time * 0.7) * 0.38 +
-        Math.sin(time * 1.9 + 1.4) * 0.16 +
+        Math.sin(time * 0.7) * 0.4 +
+        Math.sin(time * 1.9 + 1.4) * 0.18 +
         beatValue * 0.45;
 
       ctx.clearRect(0, 0, width, height);
@@ -164,8 +162,10 @@ export default function Snowfall() {
         f.rotation += f.rotSpeed;
 
         const speedBoost = 1 + beatValue * 0.22;
-        f.y += (prefersReducedMotion ? f.speedY * 0.35 : f.speedY * speedBoost);
-        f.x += (gust * f.windFactor + Math.sin(f.phase) * f.swayAmp) * (prefersReducedMotion ? 0.3 : 1);
+        f.y += prefersReducedMotion ? f.speedY * 0.35 : f.speedY * speedBoost;
+        f.x +=
+          (gust * f.windFactor + Math.sin(f.phase) * f.swayAmp) *
+          (prefersReducedMotion ? 0.3 : 1);
 
         if (f.y > height + 28) {
           flakes[i] = createFlake(false);
@@ -174,7 +174,7 @@ export default function Snowfall() {
         if (f.x > width + 32) f.x = -24;
         if (f.x < -32) f.x = width + 24;
 
-        const alpha = Math.min(0.92, f.alpha + beatValue * 0.08);
+        const alpha = Math.min(0.94, f.alpha + beatValue * 0.08);
 
         ctx.save();
         ctx.translate(f.x, f.y);
@@ -182,17 +182,17 @@ export default function Snowfall() {
         ctx.scale(1, f.squash);
 
         if (f.layer === 'near') {
-          const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, f.r * 1.35);
-          grad.addColorStop(0, `rgba(255, 253, 247, ${alpha})`);
-          grad.addColorStop(0.55, `rgba(238, 243, 240, ${alpha * 0.45})`);
-          grad.addColorStop(1, 'rgba(238, 243, 240, 0)');
+          const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, f.r * 1.45);
+          grad.addColorStop(0, `rgba(255, 253, 249, ${alpha})`);
+          grad.addColorStop(0.55, `rgba(238, 245, 244, ${alpha * 0.5})`);
+          grad.addColorStop(1, 'rgba(238, 245, 244, 0)');
           ctx.fillStyle = grad;
           ctx.beginPath();
-          ctx.arc(0, 0, f.r * 1.35, 0, Math.PI * 2);
+          ctx.arc(0, 0, f.r * 1.45, 0, Math.PI * 2);
           ctx.fill();
         } else {
           ctx.globalAlpha = alpha;
-          ctx.fillStyle = f.layer === 'mid' ? '#f8faf8' : '#dce3e0';
+          ctx.fillStyle = f.layer === 'mid' ? '#f8faf8' : '#e1e9e8';
           ctx.beginPath();
           ctx.arc(0, 0, f.r, 0, Math.PI * 2);
           ctx.fill();
