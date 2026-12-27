@@ -40,9 +40,9 @@ export default function Interests() {
                         <div className="interest-card-top"><span>02</span><Clapperboard size={21} /></div>
                         <div className="movies-interest-icon"><Clapperboard size={30} /></div>
                         <div className="interest-copy">
-                            <small>MOVIES & VIDEOS</small>
-                            <h2>Movies</h2>
-                            <p>A small collection of YouTube videos to watch.</p>
+                            <small>YOUTUBE · SONGS & CLIPS</small>
+                            <h2>On Repeat</h2>
+                            <p>YouTube songs and videos I keep coming back to.</p>
                         </div>
                         <ArrowUpRight className="interest-arrow" size={20} />
                     </Link>
