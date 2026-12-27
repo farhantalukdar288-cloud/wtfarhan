@@ -74,15 +74,23 @@ export default function Snowfall() {
 
     const addSnow = (x: number, amount: number) => {
       const index = bankIndex(x);
-      snowBank[index] = Math.min(h * 0.22, snowBank[index] + amount);
+      snowBank[index] = Math.min(h * 0.10, snowBank[index] + amount);
       // A little spill into neighboring cells creates a soft, uneven snowdrift.
-      if (index > 0) snowBank[index - 1] = Math.min(h * 0.22, snowBank[index - 1] + amount * 0.22);
-      if (index < moundSegments - 1) snowBank[index + 1] = Math.min(h * 0.22, snowBank[index + 1] + amount * 0.22);
+      if (index > 0) snowBank[index - 1] = Math.min(h * 0.10, snowBank[index - 1] + amount * 0.22);
+      if (index < moundSegments - 1) snowBank[index + 1] = Math.min(h * 0.10, snowBank[index + 1] + amount * 0.22);
     };
 
     const drawSnowBank = () => {
-      // Smooth the profile slightly so the snow pile looks naturally accumulated.
+      // Soft, translucent snow drift. No outline or rectangular edge strokes.
+      const maxDepth = Math.max(0, ...Array.from(snowBank));
+      if (maxDepth < 0.5) return;
+
       ctx.save();
+      const gradient = ctx.createLinearGradient(0, h - maxDepth - 8, 0, h);
+      gradient.addColorStop(0, 'rgba(245, 251, 255, 0.62)');
+      gradient.addColorStop(0.28, 'rgba(235, 246, 252, 0.42)');
+      gradient.addColorStop(1, 'rgba(220, 237, 247, 0.18)');
+
       ctx.beginPath();
       ctx.moveTo(0, h);
       for (let i = 0; i < moundSegments; i++) {
@@ -92,23 +100,10 @@ export default function Snowfall() {
       }
       ctx.lineTo(w, h);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(239, 248, 253, 0.92)';
-      ctx.shadowColor = 'rgba(218, 239, 250, 0.35)';
-      ctx.shadowBlur = 5;
-      ctx.fill();
-
-      // A thin bright ridge gives the top edge a soft snowy highlight.
-      ctx.beginPath();
-      for (let i = 0; i < moundSegments; i++) {
-        const x = (i / (moundSegments - 1)) * w;
-        const y = h - bankHeightAt(x);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.lineWidth = 1.4;
+      ctx.fillStyle = gradient;
+      ctx.shadowColor = 'rgba(220, 240, 250, 0.16)';
       ctx.shadowBlur = 2;
-      ctx.stroke();
+      ctx.fill();
       ctx.restore();
     };
 
@@ -197,7 +192,7 @@ export default function Snowfall() {
             f.vy = -(0.9 + Math.random() * 1.2);
             f.y = groundY - f.r - 1;
           } else {
-            addSnow(f.x, f.layer === 'near' ? 0.24 : 0.16);
+            addSnow(f.x, f.layer === 'near' ? 0.12 : 0.08);
             flakes[i] = makeFlake(false);
             continue;
           }
