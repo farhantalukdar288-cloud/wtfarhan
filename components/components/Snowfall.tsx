@@ -7,15 +7,13 @@ interface Flake {
   x: number;
   y: number;
   r: number;
-  speedY: number;
-  windFactor: number;
-  swayAmp: number;
-  swayFreq: number;
+  speed: number;
+  wind: number;
+  sway: number;
   phase: number;
   alpha: number;
   rotation: number;
-  rotSpeed: number;
-  arms: number;
+  spin: number;
 }
 
 export default function Snowfall() {
@@ -24,220 +22,173 @@ export default function Snowfall() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const ctx = canvas?.getContext('2d', { alpha: true });
+    if (!canvas || !ctx) return;
 
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    let width = window.innerWidth;
-    let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let w = window.innerWidth;
+    let h = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.35);
     let raf = 0;
-    let time = 0;
-    let beatValue = 0;
     let frame = 0;
+    let t = 0;
+    let beat = 0;
+    let surfaces: HTMLElement[] = [];
+    const depths = new WeakMap<HTMLElement, number>();
 
     const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
+      w = window.innerWidth;
+      h = window.innerHeight;
+      // Lower pixel density on phones to avoid expensive high-resolution canvas rendering.
+      dpr = Math.min(window.devicePixelRatio || 1, w < 768 ? 1.25 : 1.5);
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
-    const count = () => {
-      if (reducedMotion) return width < 768 ? 22 : 34;
-      return width < 768 ? 92 : 156;
-    };
-
-    const makeFlake = (randomY = true): Flake => {
-      const n = Math.random();
-      const layer: Layer = n < 0.36 ? 'far' : n > 0.78 ? 'near' : 'mid';
-      const r = layer === 'far' ? 0.8 + Math.random() * 1.1 :
-        layer === 'near' ? 2.1 + Math.random() * 2.2 : 1.25 + Math.random() * 1.55;
-
+    const makeFlake = (startAnywhere = true): Flake => {
+      const p = Math.random();
+      const layer: Layer = p < 0.38 ? 'far' : p > 0.8 ? 'near' : 'mid';
       return {
         layer,
-        x: Math.random() * width,
-        y: randomY ? Math.random() * height : -12 - Math.random() * 60,
-        r,
-        speedY: layer === 'far' ? 0.35 + Math.random() * 0.35 :
-          layer === 'near' ? 1.05 + Math.random() * 0.75 : 0.65 + Math.random() * 0.55,
-        windFactor: layer === 'far' ? 0.45 : layer === 'near' ? 1.35 : 0.9,
-        swayAmp: layer === 'far' ? 0.18 + Math.random() * 0.2 : 0.35 + Math.random() * 0.45,
-        swayFreq: 0.008 + Math.random() * 0.012,
-        phase: Math.random() * Math.PI * 2,
-        alpha: layer === 'far' ? 0.28 + Math.random() * 0.2 :
-          layer === 'near' ? 0.48 + Math.random() * 0.34 : 0.55 + Math.random() * 0.3,
-        rotation: Math.random() * Math.PI * 2,
-        rotSpeed: (Math.random() - 0.5) * 0.012,
-        arms: 6,
+        x: Math.random() * w,
+        y: startAnywhere ? Math.random() * h : -8 - Math.random() * 40,
+        r: layer === 'far' ? 0.7 + Math.random() * 0.8 :
+          layer === 'near' ? 1.8 + Math.random() * 1.4 : 1.1 + Math.random() * 1.1,
+        speed: layer === 'far' ? 0.35 + Math.random() * 0.25 :
+          layer === 'near' ? 0.9 + Math.random() * 0.55 : 0.55 + Math.random() * 0.4,
+        wind: layer === 'far' ? 0.45 : layer === 'near' ? 1.1 : 0.8,
+        sway: 0.2 + Math.random() * 0.45,
+        phase: Math.random() * 6.28,
+        alpha: layer === 'far' ? 0.35 : layer === 'near' ? 0.75 : 0.62,
+        rotation: Math.random() * 6.28,
+        spin: (Math.random() - 0.5) * 0.008,
       };
     };
 
+    const getCount = () => reducedMotion ? 20 : (w < 768 ? 58 : 100);
     resize();
-    let flakes = Array.from({ length: count() }, () => makeFlake());
-    const handleResize = () => {
-      const oldWidth = width;
-      resize();
-      flakes = Array.from({ length: count() }, () => makeFlake());
-      if (oldWidth > 0) flakes.forEach(f => { f.x *= width / oldWidth; });
-    };
-    window.addEventListener('resize', handleResize);
+    let flakes = Array.from({ length: getCount() }, () => makeFlake());
 
-    // Snow slowly gathers on the upper edges of page sections.
-    // Add data-snow-surface to any other element that should collect snow.
-    let surfaces: HTMLElement[] = [];
-    const snowDepth = new WeakMap<HTMLElement, number>();
     const refreshSurfaces = () => {
+      // Limit work on pages with many nested sections.
       surfaces = Array.from(document.querySelectorAll<HTMLElement>(
         'section, article, [data-snow-surface]'
-      ));
+      )).slice(0, 8);
+    };
+    refreshSurfaces();
+
+    const drawAccumulation = () => {
+      for (const el of surfaces) {
+        const rect = el.getBoundingClientRect();
+        if (rect.bottom < 0 || rect.top > h || rect.width < 40) continue;
+        const depth = Math.min(7, (depths.get(el) ?? 0) + 0.0015);
+        depths.set(el, depth);
+        if (depth < 0.35) continue;
+
+        const y = rect.top;
+        ctx.fillStyle = 'rgba(240, 248, 252, 0.82)';
+        ctx.beginPath();
+        ctx.moveTo(rect.left, y + 1);
+        const segments = Math.min(24, Math.max(8, Math.floor(rect.width / 55)));
+        for (let i = 0; i <= segments; i++) {
+          const x = rect.left + rect.width * i / segments;
+          const uneven = Math.sin(i * 1.8 + rect.left * 0.01) * depth * 0.18;
+          ctx.lineTo(x, y - Math.max(0, depth * 0.55 + uneven));
+        }
+        ctx.lineTo(rect.right, y + 1);
+        ctx.closePath();
+        ctx.fill();
+      }
     };
 
-    const drawSnowflake = (r: number, alpha: number) => {
+    const drawCrystal = (r: number, alpha: number, rotation: number) => {
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.strokeStyle = '#f7fcff';
-      ctx.fillStyle = '#f7fcff';
-      ctx.lineWidth = Math.max(0.65, r * 0.22);
+      ctx.rotate(rotation);
+      ctx.strokeStyle = '#f5fbff';
+      ctx.lineWidth = 0.75;
       ctx.lineCap = 'round';
-      ctx.shadowColor = 'rgba(225, 245, 255, 0.45)';
-      ctx.shadowBlur = r > 2 ? 4 : 1.5;
-
-      // Six delicate arms with tiny branchlets for a recognisable snow crystal.
-      for (let arm = 0; arm < 6; arm++) {
-        const a = (Math.PI * 2 * arm) / 6;
+      // Simple six-arm crystal: deliberately lightweight for mobile GPUs.
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3;
         const x = Math.cos(a) * r;
         const y = Math.sin(a) * r;
         ctx.beginPath();
         ctx.moveTo(0, 0);
         ctx.lineTo(x, y);
         ctx.stroke();
-
-        const bx = Math.cos(a) * r * 0.58;
-        const by = Math.sin(a) * r * 0.58;
-        const branch = r * 0.28;
-        for (const side of [-1, 1]) {
-          const ba = a + side * 0.72;
-          ctx.beginPath();
-          ctx.moveTo(bx, by);
-          ctx.lineTo(bx + Math.cos(ba) * branch, by + Math.sin(ba) * branch);
-          ctx.stroke();
-        }
       }
-      ctx.beginPath();
-      ctx.arc(0, 0, Math.max(0.45, r * 0.12), 0, Math.PI * 2);
-      ctx.fill();
       ctx.restore();
     };
 
-    const drawAccumulation = () => {
-      for (const el of surfaces) {
-        const rect = el.getBoundingClientRect();
-        if (rect.bottom < -20 || rect.top > height + 20 || rect.width < 30) continue;
-
-        const previous = snowDepth.get(el) ?? 0;
-        const next = Math.min(10, previous + (reducedMotion ? 0.0007 : 0.0022));
-        snowDepth.set(el, next);
-        const y = rect.top;
-        if (y < -12 || y > height + 12 || next < 0.4) continue;
-
-        ctx.save();
-        ctx.shadowColor = 'rgba(215, 237, 248, 0.48)';
-        ctx.shadowBlur = 5;
-        ctx.fillStyle = 'rgba(239, 248, 252, 0.88)';
-        ctx.beginPath();
-        ctx.moveTo(rect.left, y + 2);
-        const steps = Math.max(8, Math.floor(rect.width / 24));
-        for (let i = 0; i <= steps; i++) {
-          const x = rect.left + (rect.width * i) / steps;
-          const bump = Math.sin(i * 1.71 + rect.left * 0.02) * next * 0.22;
-          ctx.lineTo(x, y - Math.max(0, next * 0.58 + bump));
-        }
-        ctx.lineTo(rect.right, y + 2);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.shadowBlur = 1;
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
-        ctx.beginPath();
-        ctx.ellipse(rect.left + 5, y - next * 0.45, 7, Math.max(1, next * 0.34), 0, 0, Math.PI * 2);
-        ctx.ellipse(rect.right - 5, y - next * 0.42, 8, Math.max(1, next * 0.3), 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
+    const onResize = () => {
+      resize();
+      flakes = Array.from({ length: getCount() }, () => makeFlake());
+      refreshSurfaces();
     };
+    window.addEventListener('resize', onResize);
 
-    refreshSurfaces();
-    let beat = 0;
     const render = () => {
-      time += 0.006;
       frame++;
-      if (frame % 4 === 0) {
-        const raw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--beat') || '0');
-        beatValue = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 0;
+      t += 0.012;
+      if (frame % 8 === 0) {
+        const value = parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue('--beat') || '0'
+        );
+        beat = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
       }
-      if (frame % 45 === 0) refreshSurfaces();
+      // Layout reads for snow caps happen only occasionally, not every animation frame.
+      if (frame % 12 === 0) refreshSurfaces();
 
-      const gust = Math.sin(time * 0.7) * 0.4 +
-        Math.sin(time * 1.9 + 1.4) * 0.18 + beatValue * 0.45;
-
-      ctx.clearRect(0, 0, width, height);
-      drawAccumulation();
+      ctx.clearRect(0, 0, w, h);
+      const gust = Math.sin(t * 0.65) * 0.35 + Math.sin(t * 1.4) * 0.15 + beat * 0.25;
 
       for (let i = 0; i < flakes.length; i++) {
         const f = flakes[i];
-        f.phase += f.swayFreq;
-        f.rotation += f.rotSpeed;
-        f.y += f.speedY * (reducedMotion ? 0.35 : 1 + beatValue * 0.18);
-        f.x += (gust * f.windFactor + Math.sin(f.phase) * f.swayAmp) * (reducedMotion ? 0.3 : 1);
+        f.phase += 0.012;
+        f.rotation += f.spin;
+        f.y += f.speed * (reducedMotion ? 0.35 : 1);
+        f.x += gust * f.wind + Math.sin(f.phase) * f.sway;
 
-        if (f.y > height + 24) {
+        if (f.y > h + 12) {
           flakes[i] = makeFlake(false);
           continue;
         }
-        if (f.x > width + 24) f.x = -20;
-        if (f.x < -24) f.x = width + 20;
+        if (f.x > w + 12) f.x = -10;
+        if (f.x < -12) f.x = w + 10;
 
         ctx.save();
         ctx.translate(f.x, f.y);
-        ctx.rotate(f.rotation);
-
         if (f.layer === 'far') {
           ctx.globalAlpha = f.alpha;
-          ctx.fillStyle = '#eaf4f8';
-          ctx.shadowColor = '#d9edf8';
-          ctx.shadowBlur = 3;
+          ctx.fillStyle = '#eaf5fb';
           ctx.beginPath();
           ctx.arc(0, 0, f.r, 0, Math.PI * 2);
           ctx.fill();
         } else if (f.layer === 'near') {
-          const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, f.r * 2.1);
-          glow.addColorStop(0, `rgba(255,255,255,${f.alpha * 0.38})`);
-          glow.addColorStop(0.35, `rgba(245,251,255,${f.alpha * 0.2})`);
-          glow.addColorStop(1, 'rgba(245,251,255,0)');
-          ctx.fillStyle = glow;
+          ctx.globalAlpha = 0.18;
+          ctx.fillStyle = '#ffffff';
           ctx.beginPath();
-          ctx.arc(0, 0, f.r * 2.1, 0, Math.PI * 2);
+          ctx.arc(0, 0, f.r * 2.2, 0, Math.PI * 2);
           ctx.fill();
-          drawSnowflake(f.r, f.alpha);
+          drawCrystal(f.r, f.alpha, f.rotation);
         } else {
-          drawSnowflake(f.r, f.alpha);
+          drawCrystal(f.r, f.alpha, f.rotation);
         }
         ctx.restore();
       }
 
+      if (frame % 3 === 0) drawAccumulation();
       raf = window.requestAnimationFrame(render);
     };
 
     raf = window.requestAnimationFrame(render);
     return () => {
       window.cancelAnimationFrame(raf);
-      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('resize', onResize);
     };
   }, []);
 
