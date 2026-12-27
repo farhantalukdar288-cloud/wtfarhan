@@ -35,6 +35,7 @@ export default function Snowfall() {
     let frame = 0;
     let t = 0;
     let beat = 0;
+    let frostTargets: Array<{ left: number; top: number; right: number; bottom: number; age: number }> = [];
     // A compact height map stores snow that has landed at the bottom of the screen.
     const moundSegments = 120;
     let snowBank = new Float32Array(moundSegments);
@@ -138,6 +139,70 @@ export default function Snowfall() {
     resize();
     let flakes = Array.from({ length: getCount() }, () => makeFlake());
 
+    const refreshFrostTargets = () => {
+      frostTargets = Array.from(document.querySelectorAll<HTMLElement>(
+        'section, article, [data-snow-surface]'
+      )).slice(0, 8).map((el) => {
+        const rect = el.getBoundingClientRect();
+        return {
+          left: rect.left,
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+          age: 0,
+        };
+      }).filter((r) => r.right > 0 && r.left < w && r.bottom > 0 && r.top < h);
+    };
+
+    const drawFrostEdges = () => {
+      // Thin, irregular icy rims around visible sections. Cached rectangles avoid
+      // forcing layout calculations on every animation frame.
+      for (const r of frostTargets) {
+        r.age = Math.min(1, r.age + 0.0012);
+        const thickness = 1.2 + r.age * 3.2;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = `rgba(231, 246, 255, ${0.18 + r.age * 0.32})`;
+        ctx.lineWidth = thickness;
+        ctx.shadowColor = 'rgba(203, 232, 248, 0.32)';
+        ctx.shadowBlur = 3;
+
+        // Four separate edge strokes, with small irregular icy variations.
+        const drawEdge = (x1: number, y1: number, x2: number, y2: number, seed: number) => {
+          const length = Math.hypot(x2 - x1, y2 - y1);
+          const steps = Math.max(3, Math.min(34, Math.floor(length / 42)));
+          ctx.beginPath();
+          for (let i = 0; i <= steps; i++) {
+            const p = i / steps;
+            const wobble = Math.sin(i * 2.13 + seed) * thickness * 0.42;
+            const x = x1 + (x2 - x1) * p + (y1 === y2 ? 0 : wobble);
+            const y = y1 + (y2 - y1) * p + (y1 === y2 ? wobble : 0);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        };
+
+        drawEdge(r.left, r.top, r.right, r.top, 0.7);
+        drawEdge(r.left, r.bottom, r.right, r.bottom, 1.9);
+        drawEdge(r.left, r.top, r.left, r.bottom, 2.8);
+        drawEdge(r.right, r.top, r.right, r.bottom, 4.1);
+
+        // Sparse tiny ice beads along corners, not a solid overlay over content.
+        ctx.fillStyle = 'rgba(246, 252, 255, 0.42)';
+        for (const [x, y] of [
+          [r.left, r.top], [r.right, r.top],
+          [r.left, r.bottom], [r.right, r.bottom],
+        ]) {
+          ctx.beginPath();
+          ctx.arc(x, y, thickness * 1.25, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    };
+
     const drawCrystal = (r: number, alpha: number, rotation: number) => {
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -161,12 +226,15 @@ export default function Snowfall() {
     const onResize = () => {
       resize();
       flakes = Array.from({ length: getCount() }, () => makeFlake());
+      refreshFrostTargets();
     };
     window.addEventListener('resize', onResize);
+    refreshFrostTargets();
 
     const render = () => {
       frame++;
       t += 0.012;
+      if (frame % 24 === 0) refreshFrostTargets();
       if (frame % 8 === 0) {
         const value = parseFloat(
           getComputedStyle(document.documentElement).getPropertyValue('--beat') || '0'
@@ -227,6 +295,7 @@ export default function Snowfall() {
       }
 
       drawSnowBank();
+      drawFrostEdges();
       raf = window.requestAnimationFrame(render);
     };
 
