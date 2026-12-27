@@ -52,6 +52,7 @@ export default function Movies() {
                     <span className="movies-label">YOUTUBE · SONGS & CLIPS</span>
                     <h1>On <em>Repeat.</em></h1>
                     <p>YouTube songs and videos on heavy rotation. Watch through YouTube’s official player.</p>
+                    <AudioBeatSync />
                 </section>
                 {loading ? (
                     <section className="movies-empty"><Clapperboard size={22} /><span>Loading videos…</span></section>
@@ -66,7 +67,6 @@ export default function Movies() {
                                 <span>NOW PLAYING</span>
                                 <strong>{selected?.title || 'YouTube video'}</strong>
                             </div>
-                            <AudioBeatSync />
                             {selected && (
                                 <div className="movie-embed-wrap">
                                     <iframe
