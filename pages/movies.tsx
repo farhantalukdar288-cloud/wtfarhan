@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ArrowLeft, Clapperboard, ExternalLink, Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '@appdeploy/client';
+import AudioBeatSync from '../components/components/AudioBeatSync';
 
 type Movie = {
     id: string;
@@ -60,11 +61,12 @@ export default function Movies() {
                     <section className="movies-empty"><Clapperboard size={22} /><span>No videos added yet.</span></section>
                 ) : (
                     <section className="movies-content">
-                        <article className="movie-feature">
+                        <article className="movie-feature beat-pulse">
                             <div className="movie-feature-head">
                                 <span>NOW PLAYING</span>
                                 <strong>{selected?.title || 'YouTube video'}</strong>
                             </div>
+                            <AudioBeatSync />
                             {selected && (
                                 <div className="movie-embed-wrap">
                                     <iframe
@@ -85,7 +87,7 @@ export default function Movies() {
                             {movies.map((movie, index) => (
                                 <button
                                     type="button"
-                                    className={`movie-list-item ${selected?.id === movie.id ? 'active' : ''}`}
+                                    className={`movie-list-item beat-pulse ${selected?.id === movie.id ? 'active' : ''}`}
                                     key={movie.id}
                                     onClick={() => setSelected(movie)}
                                 >
