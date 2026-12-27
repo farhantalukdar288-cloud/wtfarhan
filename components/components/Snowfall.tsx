@@ -1,14 +1,21 @@
 import React, { useEffect, useRef } from 'react';
 
+type Layer = 'far' | 'mid' | 'near';
+
 interface Flake {
+  layer: Layer;
   x: number;
   y: number;
   r: number;
   speedY: number;
-  driftX: number;
+  windFactor: number;
+  swayAmp: number;
+  swayFreq: number;
   phase: number;
   alpha: number;
-  glow: boolean;
+  squash: number;
+  rotation: number;
+  rotSpeed: number;
 }
 
 export default function Snowfall() {
@@ -22,70 +29,174 @@ export default function Snowfall() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let animationFrameId = 0;
-    let width = (canvas.width = window.innerWidth);
-    let height = (canvas.height = window.innerHeight);
+    const prefersReducedMotion =
+      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const isMobile = width < 768;
-    const flakeCount = isMobile ? 48 : 85;
+    let animationFrameId = 0;
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const resizeCanvas = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    const getFlakeCount = () => {
+      const isMobile = width < 768;
+      if (prefersReducedMotion) return isMobile ? 16 : 26;
+      return isMobile ? 54 : 96;
+    };
 
     const createFlake = (randomY = true): Flake => {
-      const tier = Math.random();
-      const r = tier < 0.65 ? 1.1 + Math.random() * 1.3 : 2.3 + Math.random() * 1.9;
+      const roll = Math.random();
+      let layer: Layer = 'mid';
+      if (roll < 0.48) layer = 'far';
+      else if (roll > 0.86) layer = 'near';
+
+      if (layer === 'far') {
+        const r = 0.8 + Math.random() * 1.0;
+        return {
+          layer,
+          x: Math.random() * width,
+          y: randomY ? Math.random() * height : -14 - Math.random() * 50,
+          r,
+          speedY: 0.32 + Math.random() * 0.32,
+          windFactor: 0.45,
+          swayAmp: 0.18 + Math.random() * 0.2,
+          swayFreq: 0.008 + Math.random() * 0.007,
+          phase: Math.random() * Math.PI * 2,
+          alpha: 0.18 + Math.random() * 0.2,
+          squash: 1,
+          rotation: 0,
+          rotSpeed: 0,
+        };
+      }
+
+      if (layer === 'near') {
+        const r = 3.2 + Math.random() * 2.2;
+        return {
+          layer,
+          x: Math.random() * width,
+          y: randomY ? Math.random() * height : -24 - Math.random() * 70,
+          r,
+          speedY: 1.05 + Math.random() * 0.65,
+          windFactor: 1.35,
+          swayAmp: 0.55 + Math.random() * 0.45,
+          swayFreq: 0.012 + Math.random() * 0.009,
+          phase: Math.random() * Math.PI * 2,
+          alpha: 0.14 + Math.random() * 0.18,
+          squash: 0.78 + Math.random() * 0.22,
+          rotation: Math.random() * Math.PI * 2,
+          rotSpeed: (Math.random() - 0.5) * 0.012,
+        };
+      }
+
+      const r = 1.6 + Math.random() * 1.4;
       return {
+        layer,
         x: Math.random() * width,
-        y: randomY ? Math.random() * height : -12 - Math.random() * 40,
+        y: randomY ? Math.random() * height : -16 - Math.random() * 40,
         r,
-        speedY: 0.45 + r * 0.28 + Math.random() * 0.35,
-        driftX: (Math.random() - 0.5) * 0.55,
+        speedY: 0.62 + Math.random() * 0.45,
+        windFactor: 0.85,
+        swayAmp: 0.35 + Math.random() * 0.35,
+        swayFreq: 0.01 + Math.random() * 0.008,
         phase: Math.random() * Math.PI * 2,
-        alpha: 0.25 + Math.random() * 0.52,
-        glow: tier >= 0.72,
+        alpha: 0.36 + Math.random() * 0.34,
+        squash: 0.86 + Math.random() * 0.14,
+        rotation: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 0.008,
       };
     };
 
-    let flakes: Flake[] = Array.from({ length: flakeCount }, () => createFlake(true));
+    resizeCanvas();
+    let flakes: Flake[] = Array.from({ length: getFlakeCount() }, () => createFlake(true));
 
     const handleResize = () => {
-      if (!canvas) return;
-      width = canvas.width = window.innerWidth;
-      height = canvas.height = window.innerHeight;
-      const targetCount = width < 768 ? 48 : 85;
+      const prevWidth = width;
+      resizeCanvas();
+      const targetCount = getFlakeCount();
       if (flakes.length !== targetCount) {
         flakes = Array.from({ length: targetCount }, () => createFlake(true));
+      } else if (prevWidth > 0) {
+        const ratio = width / prevWidth;
+        for (const f of flakes) {
+          f.x *= ratio;
+        }
       }
     };
 
     window.addEventListener('resize', handleResize);
 
+    let time = 0;
+    let beatValue = 0;
+    let frameCount = 0;
+
     const render = () => {
+      time += 0.006;
+      frameCount += 1;
+
+      if (frameCount % 4 === 0) {
+        const rawBeat = parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue('--beat') || '0'
+        );
+        beatValue = Number.isFinite(rawBeat) ? Math.max(0, Math.min(1, rawBeat)) : 0;
+      }
+
+      // Soft rolling wind gusts across the screen
+      const gust =
+        Math.sin(time * 0.7) * 0.38 +
+        Math.sin(time * 1.9 + 1.4) * 0.16 +
+        beatValue * 0.45;
+
       ctx.clearRect(0, 0, width, height);
 
       for (let i = 0; i < flakes.length; i++) {
         const f = flakes[i];
-        f.phase += 0.014;
-        f.y += f.speedY;
-        f.x += f.driftX + Math.sin(f.phase) * 0.32;
+        f.phase += f.swayFreq;
+        f.rotation += f.rotSpeed;
 
-        if (f.y > height + 16) {
+        const speedBoost = 1 + beatValue * 0.22;
+        f.y += (prefersReducedMotion ? f.speedY * 0.35 : f.speedY * speedBoost);
+        f.x += (gust * f.windFactor + Math.sin(f.phase) * f.swayAmp) * (prefersReducedMotion ? 0.3 : 1);
+
+        if (f.y > height + 28) {
           flakes[i] = createFlake(false);
           continue;
         }
-        if (f.x > width + 16) f.x = -12;
-        if (f.x < -16) f.x = width + 12;
+        if (f.x > width + 32) f.x = -24;
+        if (f.x < -32) f.x = width + 24;
+
+        const alpha = Math.min(0.92, f.alpha + beatValue * 0.08);
 
         ctx.save();
-        ctx.globalAlpha = f.alpha;
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.rotation);
+        ctx.scale(1, f.squash);
 
-        if (f.glow) {
-          ctx.shadowBlur = 8;
-          ctx.shadowColor = 'rgba(245, 240, 225, 0.75)';
+        if (f.layer === 'near') {
+          const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, f.r * 1.35);
+          grad.addColorStop(0, `rgba(255, 253, 247, ${alpha})`);
+          grad.addColorStop(0.55, `rgba(238, 243, 240, ${alpha * 0.45})`);
+          grad.addColorStop(1, 'rgba(238, 243, 240, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 0, f.r * 1.35, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = f.layer === 'mid' ? '#f8faf8' : '#dce3e0';
+          ctx.beginPath();
+          ctx.arc(0, 0, f.r, 0, Math.PI * 2);
+          ctx.fill();
         }
-
-        ctx.fillStyle = f.glow ? '#fffdf7' : '#e8ece8';
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fill();
 
         ctx.restore();
       }
