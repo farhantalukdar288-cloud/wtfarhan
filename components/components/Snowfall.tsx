@@ -14,6 +14,8 @@ interface Flake {
   alpha: number;
   rotation: number;
   spin: number;
+  vy: number;
+  bounced: boolean;
 }
 
 export default function Snowfall() {
@@ -33,76 +35,108 @@ export default function Snowfall() {
     let frame = 0;
     let t = 0;
     let beat = 0;
-    let surfaces: HTMLElement[] = [];
-    const depths = new WeakMap<HTMLElement, number>();
+    // A compact height map stores snow that has landed at the bottom of the screen.
+    const moundSegments = 120;
+    let snowBank = new Float32Array(moundSegments);
 
     const resize = () => {
+      const oldWidth = w;
       w = window.innerWidth;
       h = window.innerHeight;
-      // Lower pixel density on phones to avoid expensive high-resolution canvas rendering.
       dpr = Math.min(window.devicePixelRatio || 1, w < 768 ? 1.25 : 1.5);
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (oldWidth > 0 && oldWidth !== w) {
+        // Preserve the accumulated snow when the viewport changes.
+        const old = snowBank;
+        snowBank = new Float32Array(moundSegments);
+        for (let i = 0; i < moundSegments; i++) {
+          const from = Math.min(moundSegments - 1, Math.floor(i * old.length / moundSegments));
+          snowBank[i] = old[from] || 0;
+        }
+      }
+    };
+
+    const bankIndex = (x: number) =>
+      Math.max(0, Math.min(moundSegments - 1, Math.floor((x / Math.max(1, w)) * moundSegments)));
+
+    const bankHeightAt = (x: number) => {
+      const index = bankIndex(x);
+      const left = snowBank[Math.max(0, index - 1)];
+      const middle = snowBank[index];
+      const right = snowBank[Math.min(moundSegments - 1, index + 1)];
+      return left * 0.2 + middle * 0.6 + right * 0.2;
+    };
+
+    const addSnow = (x: number, amount: number) => {
+      const index = bankIndex(x);
+      snowBank[index] = Math.min(h * 0.22, snowBank[index] + amount);
+      // A little spill into neighboring cells creates a soft, uneven snowdrift.
+      if (index > 0) snowBank[index - 1] = Math.min(h * 0.22, snowBank[index - 1] + amount * 0.22);
+      if (index < moundSegments - 1) snowBank[index + 1] = Math.min(h * 0.22, snowBank[index + 1] + amount * 0.22);
+    };
+
+    const drawSnowBank = () => {
+      // Smooth the profile slightly so the snow pile looks naturally accumulated.
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let i = 0; i < moundSegments; i++) {
+        const x = (i / (moundSegments - 1)) * w;
+        const height = bankHeightAt(x);
+        ctx.lineTo(x, h - height);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(239, 248, 253, 0.92)';
+      ctx.shadowColor = 'rgba(218, 239, 250, 0.35)';
+      ctx.shadowBlur = 5;
+      ctx.fill();
+
+      // A thin bright ridge gives the top edge a soft snowy highlight.
+      ctx.beginPath();
+      for (let i = 0; i < moundSegments; i++) {
+        const x = (i / (moundSegments - 1)) * w;
+        const y = h - bankHeightAt(x);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 1.4;
+      ctx.shadowBlur = 2;
+      ctx.stroke();
+      ctx.restore();
     };
 
     const makeFlake = (startAnywhere = true): Flake => {
       const p = Math.random();
       const layer: Layer = p < 0.38 ? 'far' : p > 0.8 ? 'near' : 'mid';
+      const speed = layer === 'far' ? 0.35 + Math.random() * 0.25 :
+        layer === 'near' ? 0.9 + Math.random() * 0.55 : 0.55 + Math.random() * 0.4;
       return {
         layer,
         x: Math.random() * w,
         y: startAnywhere ? Math.random() * h : -8 - Math.random() * 40,
         r: layer === 'far' ? 0.7 + Math.random() * 0.8 :
           layer === 'near' ? 1.8 + Math.random() * 1.4 : 1.1 + Math.random() * 1.1,
-        speed: layer === 'far' ? 0.35 + Math.random() * 0.25 :
-          layer === 'near' ? 0.9 + Math.random() * 0.55 : 0.55 + Math.random() * 0.4,
+        speed,
         wind: layer === 'far' ? 0.45 : layer === 'near' ? 1.1 : 0.8,
         sway: 0.2 + Math.random() * 0.45,
         phase: Math.random() * 6.28,
         alpha: layer === 'far' ? 0.35 : layer === 'near' ? 0.75 : 0.62,
         rotation: Math.random() * 6.28,
         spin: (Math.random() - 0.5) * 0.008,
+        vy: speed,
+        bounced: false,
       };
     };
 
     const getCount = () => reducedMotion ? 20 : (w < 768 ? 58 : 100);
     resize();
     let flakes = Array.from({ length: getCount() }, () => makeFlake());
-
-    const refreshSurfaces = () => {
-      // Limit work on pages with many nested sections.
-      surfaces = Array.from(document.querySelectorAll<HTMLElement>(
-        'section, article, [data-snow-surface]'
-      )).slice(0, 8);
-    };
-    refreshSurfaces();
-
-    const drawAccumulation = () => {
-      for (const el of surfaces) {
-        const rect = el.getBoundingClientRect();
-        if (rect.bottom < 0 || rect.top > h || rect.width < 40) continue;
-        const depth = Math.min(7, (depths.get(el) ?? 0) + 0.0015);
-        depths.set(el, depth);
-        if (depth < 0.35) continue;
-
-        const y = rect.top;
-        ctx.fillStyle = 'rgba(240, 248, 252, 0.82)';
-        ctx.beginPath();
-        ctx.moveTo(rect.left, y + 1);
-        const segments = Math.min(24, Math.max(8, Math.floor(rect.width / 55)));
-        for (let i = 0; i <= segments; i++) {
-          const x = rect.left + rect.width * i / segments;
-          const uneven = Math.sin(i * 1.8 + rect.left * 0.01) * depth * 0.18;
-          ctx.lineTo(x, y - Math.max(0, depth * 0.55 + uneven));
-        }
-        ctx.lineTo(rect.right, y + 1);
-        ctx.closePath();
-        ctx.fill();
-      }
-    };
 
     const drawCrystal = (r: number, alpha: number, rotation: number) => {
       ctx.save();
@@ -127,7 +161,6 @@ export default function Snowfall() {
     const onResize = () => {
       resize();
       flakes = Array.from({ length: getCount() }, () => makeFlake());
-      refreshSurfaces();
     };
     window.addEventListener('resize', onResize);
 
@@ -140,9 +173,6 @@ export default function Snowfall() {
         );
         beat = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
       }
-      // Layout reads for snow caps happen only occasionally, not every animation frame.
-      if (frame % 12 === 0) refreshSurfaces();
-
       ctx.clearRect(0, 0, w, h);
       const gust = Math.sin(t * 0.65) * 0.35 + Math.sin(t * 1.4) * 0.15 + beat * 0.25;
 
@@ -150,10 +180,25 @@ export default function Snowfall() {
         const f = flakes[i];
         f.phase += 0.012;
         f.rotation += f.spin;
-        f.y += f.speed * (reducedMotion ? 0.35 : 1);
+        // Gravity pulls flakes down. A small number bounce upward once on landing,
+        // then fall back and settle into the growing snowbank.
+        f.vy += f.bounced ? 0.055 : 0;
+        f.y += f.vy * (reducedMotion ? 0.45 : 1);
         f.x += gust * f.wind + Math.sin(f.phase) * f.sway;
 
-        if (f.y > h + 12) {
+        const groundY = h - bankHeightAt(f.x);
+        if (f.y + f.r >= groundY) {
+          if (!f.bounced && Math.random() < 0.16 && !reducedMotion) {
+            f.bounced = true;
+            f.vy = -(0.9 + Math.random() * 1.2);
+            f.y = groundY - f.r - 1;
+          } else {
+            addSnow(f.x, f.layer === 'near' ? 0.24 : 0.16);
+            flakes[i] = makeFlake(false);
+            continue;
+          }
+        }
+        if (f.y > h + 18) {
           flakes[i] = makeFlake(false);
           continue;
         }
@@ -181,7 +226,7 @@ export default function Snowfall() {
         ctx.restore();
       }
 
-      if (frame % 3 === 0) drawAccumulation();
+      drawSnowBank();
       raf = window.requestAnimationFrame(render);
     };
 
