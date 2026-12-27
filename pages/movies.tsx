@@ -25,15 +25,15 @@ export default function Movies() {
                 setMovies(items);
                 setSelected(items[0] || null);
             })
-            .catch(() => setErrorMsg('Could not load Movies right now.'))
+            .catch(() => setErrorMsg('Could not load On Repeat right now.'))
             .finally(() => setLoading(false));
     }, []);
 
     return (
         <>
             <Head>
-                <title>Movies — FARHAN</title>
-                <meta name="description" content="YouTube videos collected in Farhan's Movies section." />
+                <title>On Repeat — FARHAN</title>
+                <meta name="description" content="YouTube songs and videos collected in Farhan's On Repeat section." />
                 <link rel="manifest" href="/manifest.json" />
             </Head>
             <main className="site movies-page">
@@ -48,9 +48,9 @@ export default function Movies() {
                 <section className="movies-hero">
                     <Link href="/interests" className="back-link"><ArrowLeft size={15} /> Back to Interest & More</Link>
                     <div className="movies-mark"><Clapperboard size={24} /></div>
-                    <span className="movies-label">MOVIES & VIDEOS</span>
-                    <h1>Movies <em>& More.</em></h1>
-                    <p>A small collection of YouTube videos. Watch through YouTube’s official player.</p>
+                    <span className="movies-label">YOUTUBE · SONGS & CLIPS</span>
+                    <h1>On <em>Repeat.</em></h1>
+                    <p>YouTube songs and videos on heavy rotation. Watch through YouTube’s official player.</p>
                 </section>
                 {loading ? (
                     <section className="movies-empty"><Clapperboard size={22} /><span>Loading videos…</span></section>
@@ -62,7 +62,7 @@ export default function Movies() {
                     <section className="movies-content">
                         <article className="movie-feature">
                             <div className="movie-feature-head">
-                                <span>NOW WATCHING</span>
+                                <span>NOW PLAYING</span>
                                 <strong>{selected?.title || 'YouTube video'}</strong>
                             </div>
                             {selected && (
@@ -81,7 +81,7 @@ export default function Movies() {
                             {selected && <a className="movie-open-link" href={selected.youtubeUrl} target="_blank" rel="noreferrer">Open on YouTube <ExternalLink size={14} /></a>}
                         </article>
                         <div className="movie-list">
-                            <div className="movie-list-head"><span>VIDEO COLLECTION</span><span>{movies.length}</span></div>
+                            <div className="movie-list-head"><span>ON REPEAT QUEUE</span><span>{movies.length}</span></div>
                             {movies.map((movie, index) => (
                                 <button
                                     type="button"
