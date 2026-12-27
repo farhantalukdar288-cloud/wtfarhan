@@ -1,7 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { ArrowLeft, Clock, Compass, Globe, MapPin, Mail } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 type LocationPayload = {
   lat: number;
@@ -31,11 +31,18 @@ function formatCoords(lat: number, lng: number) {
   return `${Math.abs(lat).toFixed(4)}° ${ns}, ${Math.abs(lng).toFixed(4)}° ${ew}`;
 }
 
+function latLngToTile(lat: number, lng: number, zoom: number) {
+  const latRad = (lat * Math.PI) / 180;
+  const n = Math.pow(2, zoom);
+  const x = Math.floor(((lng + 180) / 360) * n);
+  const y = Math.floor(
+    ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n
+  );
+  return { x, y, z: zoom };
+}
+
 export default function CatchMe() {
   const [loc, setLoc] = useState<LocationPayload>(FALLBACK_LOCATION);
-  const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapInstanceRef = useRef<any>(null);
-  const markerRef = useRef<any>(null);
 
   useEffect(() => {
     try {
@@ -90,64 +97,21 @@ export default function CatchMe() {
     };
   }, []);
 
-  useEffect(() => {
-    let mounted = true;
-
-    const initOrUpdateMap = async () => {
-      if (!mapContainerRef.current) return;
-      const L = (await import('leaflet')).default;
-      if (!mounted || !mapContainerRef.current) return;
-
-      if (!mapInstanceRef.current) {
-        const map = L.map(mapContainerRef.current, {
-          center: [loc.lat, loc.lng],
-          zoom: 15,
-          zoomControl: true,
-          attributionControl: false,
+  const tiles = useMemo(() => {
+    const base = latLngToTile(loc.lat, loc.lng, 15);
+    const list: { key: string; url: string }[] = [];
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const tx = base.x + dx;
+        const ty = base.y + dy;
+        list.push({
+          key: `${base.z}-${tx}-${ty}`,
+          url: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${base.z}/${ty}/${tx}`,
         });
-
-        L.tileLayer(
-          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-          {
-            maxZoom: 19,
-          }
-        ).addTo(map);
-
-        const pinIcon = L.divIcon({
-          className: 'catch-pin-wrap',
-          html: `<div class="catch-pin-dot"></div><div class="catch-pin-label">${loc.label}</div>`,
-          iconSize: [140, 44],
-          iconAnchor: [70, 22],
-        });
-
-        const marker = L.marker([loc.lat, loc.lng], { icon: pinIcon }).addTo(map);
-        mapInstanceRef.current = map;
-        markerRef.current = marker;
-      } else {
-        mapInstanceRef.current.setView([loc.lat, loc.lng], mapInstanceRef.current.getZoom(), {
-          animate: true,
-        });
-        if (markerRef.current) {
-          markerRef.current.setLatLng([loc.lat, loc.lng]);
-        }
       }
-    };
-
-    initOrUpdateMap();
-
-    return () => {
-      mounted = false;
-    };
-  }, [loc.lat, loc.lng, loc.label]);
-
-  useEffect(() => {
-    return () => {
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
-      }
-    };
-  }, []);
+    }
+    return list;
+  }, [loc.lat, loc.lng]);
 
   return (
     <>
@@ -155,11 +119,6 @@ export default function CatchMe() {
         <title>Catch Me — FARHAN</title>
         <meta name="description" content="Live and last-known satellite location view for Farhan." />
         <link rel="manifest" href="/manifest.json" />
-        <link
-          rel="stylesheet"
-          href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-          crossOrigin=""
-        />
       </Head>
       <main className="site catch-page">
         <nav className="nav">
@@ -172,7 +131,7 @@ export default function CatchMe() {
         </nav>
 
         <section className="catch-hero">
-          <Link href="/interests" className="back-link"><ArrowLeft size={15} /> Back to Interest & More</Link>
+          <Link href="/interests" className="back-link"><ArrowLeft size={15} /> Back to Interest &amp; More</Link>
           <h1>Catch <em>Me.</em></h1>
           <p>Real Earth Satellite View — shows latest synced location even when offline.</p>
         </section>
@@ -194,7 +153,17 @@ export default function CatchMe() {
               <span>{loc.isLive ? '● LIVE' : '● CACHED'}</span>
             </div>
 
-            <div ref={mapContainerRef} className="catch-leaflet-box" />
+            <div className="catch-tile-stage">
+              <div className="catch-tile-grid">
+                {tiles.map(t => (
+                  <img key={t.key} src={t.url} alt="" loading="lazy" />
+                ))}
+              </div>
+              <div className="catch-pin-overlay">
+                <div className="catch-pin-dot" />
+                <div className="catch-pin-label">{loc.label}</div>
+              </div>
+            </div>
 
             <div className="catch-hud-bottom">
               <span>ALTITUDE: {loc.altitudeMsl}m MSL</span>
