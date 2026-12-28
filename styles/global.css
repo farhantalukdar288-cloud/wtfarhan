@@ -2563,3 +2563,32 @@ textarea,
   user-select: text;
   -webkit-touch-callout: default;
 }
+.cheeky-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cheeky-arrow {
+  display: inline-block;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cheeky-link.is-dodging .cheeky-arrow {
+  animation: cheeky-arrow-dodge 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes cheeky-arrow-dodge {
+  0% {
+    transform: translateX(0);
+  }
+  35% {
+    transform: translateX(16px) translateY(-2px) rotate(12deg);
+  }
+  70% {
+    transform: translateX(6px) translateY(0);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
