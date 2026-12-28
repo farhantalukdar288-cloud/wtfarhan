@@ -30,12 +30,12 @@ export default function Home() {
                     </div>
                 </section>
                 <section className="cards">
-                    <article><MagnetCard><span className="num">01</span><h2>Chat With My AI</h2><p>Ask my AI about me, my interests, favourites and the story behind this little website.</p><Link href="/chat">Chat now →</Link></MagnetCard></article>
-                    <article><MagnetCard><span className="num">02</span><h2>Who I am</h2><p>A personal profile with my story, interests and what I’m working toward.</p><Link href="/about">Explore →</Link></MagnetCard></article>
-                    <article><MagnetCard><span className="num">03</span><h2>Reach me</h2><p>My public contact details in one simple, easy-to-share place.</p><Link href="/contact">Contact →</Link></MagnetCard></article>
-                    <article><MagnetCard><span className="num">04</span><h2>Find me</h2><p>My social profiles and other public accounts, all together.</p><Link href="/socials">Socials →</Link></MagnetCard></article>
-                    <article><MagnetCard><span className="num">05</span><h2>A Note From Me</h2><p>A small, honest note about why I made this little corner of the internet.</p><Link href="/note">Read my note →</Link></MagnetCard></article>
-                    <article><MagnetCard><span className="num">06</span><h2>Interest & More</h2><p>A closer look at the things I keep coming back to — beyond the usual profile.</p><CheekyLink href="/interests" label="Open the space" /></MagnetCard></article>
+                    <article className="snow-card"><MagnetCard><span className="num">01</span><h2>Chat With My AI</h2><p>Ask my AI about me, my interests, favourites and the story behind this little website.</p><Link href="/chat">Chat now →</Link></MagnetCard></article>
+                    <article className="snow-card"><MagnetCard><span className="num">02</span><h2>Who I am</h2><p>A personal profile with my story, interests and what I’m working toward.</p><Link href="/about">Explore →</Link></MagnetCard></article>
+                    <article className="snow-card"><MagnetCard><span className="num">03</span><h2>Reach me</h2><p>My public contact details in one simple, easy-to-share place.</p><Link href="/contact">Contact →</Link></MagnetCard></article>
+                    <article className="snow-card"><MagnetCard><span className="num">04</span><h2>Find me</h2><p>My social profiles and other public accounts, all together.</p><Link href="/socials">Socials →</Link></MagnetCard></article>
+                    <article className="snow-card"><MagnetCard><span className="num">05</span><h2>A Note From Me</h2><p>A small, honest note about why I made this little corner of the internet.</p><Link href="/note">Read my note →</Link></MagnetCard></article>
+                    <article className="snow-card"><MagnetCard><span className="num">06</span><h2>Interest & More</h2><p>A closer look at the things I keep coming back to — beyond the usual profile.</p><CheekyLink href="/interests" label="Open the space" /></MagnetCard></article>
                 </section>
                 <footer><span>© 2026 FARHAN</span><span>Made for my world.</span></footer>
             </main>
