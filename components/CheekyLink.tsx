@@ -18,23 +18,45 @@ function playArrowDodgeSound() {
 
     try {
         const ctx = new AudioCtx();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
 
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(520, ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(780, ctx.currentTime + 0.075);
+        const now = ctx.currentTime;
 
-        gain.gain.setValueAtTime(0.001, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.07, ctx.currentTime + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.11);
+        // First crisp pop
+        const osc1 = ctx.createOscillator();
+        const gain1 = ctx.createGain();
+        osc1.type = 'triangle';
+        osc1.frequency.setValueAtTime(620, now);
+        osc1.frequency.exponentialRampToValueAtTime(980, now + 0.065);
 
-        osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain1.gain.setValueAtTime(0.001, now);
+        gain1.gain.exponentialRampToValueAtTime(0.28, now + 0.012);
+        gain1.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
 
-        osc.start();
-        osc.stop(ctx.currentTime + 0.12);
-        osc.onended = () => ctx.close().catch(() => {});
+        osc1.connect(gain1);
+        gain1.connect(ctx.destination);
+        osc1.start(now);
+        osc1.stop(now + 0.1);
+
+        // Second tiny bounce blip
+        const osc2 = ctx.createOscillator();
+        const gain2 = ctx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(840, now + 0.085);
+        osc2.frequency.exponentialRampToValueAtTime(1180, now + 0.16);
+
+        gain2.gain.setValueAtTime(0.0001, now + 0.085);
+        gain2.gain.exponentialRampToValueAtTime(0.22, now + 0.1);
+        gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+
+        osc2.connect(gain2);
+        gain2.connect(ctx.destination);
+        osc2.start(now + 0.085);
+        osc2.stop(now + 0.2);
+
+        osc2.onended = () => ctx.close().catch(() => {});
     } catch {
         // Audio blocked or unsupported
     }
