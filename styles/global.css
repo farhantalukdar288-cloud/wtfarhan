@@ -2739,7 +2739,7 @@ textarea,
     opacity: 0;
   }
 }
-/* Final Override: Remove All Old Dashed Borders & Add True Photorealistic Snow */
+/* Clean Override: Zero Dashed Dots & Real Soft Snow Inside Cards */
 .cards {
   gap: 24px !important;
 }
@@ -2747,14 +2747,12 @@ textarea,
 .cards article.snow-card {
   position: relative !important;
   overflow: hidden !important;
-  border: 1.5px solid rgba(230, 244, 255, 0.35) !important;
-  outline: none !important;
+  border: 1.5px solid rgba(235, 246, 255, 0.35) !important;
   box-shadow:
-    inset 0 0 16px rgba(230, 245, 255, 0.32),
+    inset 0 0 18px rgba(230, 245, 255, 0.3),
     0 14px 32px rgba(0, 0, 0, 0.5) !important;
 }
 
-/* Dense Real-Look Top Snow Bank Inside Card */
 .cards article.snow-card::before {
   content: '' !important;
   position: absolute !important;
@@ -2762,24 +2760,21 @@ textarea,
   top: 0 !important;
   left: 0 !important;
   right: 0 !important;
-  height: 24px !important;
+  height: 22px !important;
   border: none !important;
   border-radius: 0 !important;
-  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.6)) !important;
   pointer-events: none !important;
   z-index: 4 !important;
-  background-color: #f4faff !important;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 40' xmlns='http://w3.org id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.24'/%3E%3C/svg%3E") !important;
+  background: linear-gradient(180deg, #ffffff 0%, #e4f3ff 65%, rgba(215, 236, 252, 0.2) 100%) !important;
   clip-path: polygon(
-    0% 0%, 100% 0%, 100% 52%,
-    93% 68%, 85% 45%, 76% 78%, 66% 50%,
-    55% 85%, 44% 55%, 33% 80%, 22% 48%,
-    11% 72%, 4% 50%, 0% 62%
+    0% 0%, 100% 0%, 100% 48%,
+    92% 72%, 83% 42%, 74% 82%, 64% 48%,
+    53% 88%, 42% 52%, 31% 84%, 20% 45%,
+    10% 75%, 3% 48%, 0% 60%
   ) !important;
-  box-shadow: inset 0 -4px 8px rgba(175, 210, 240, 0.65) !important;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.65)) !important;
 }
 
-/* Natural Frosted Rim & Bottom Snow Accumulation Inside Card */
 .cards article.snow-card::after {
   content: '' !important;
   position: absolute !important;
@@ -2790,12 +2785,11 @@ textarea,
   pointer-events: none !important;
   z-index: 4 !important;
   background:
-    radial-gradient(ellipse 35% 12px at 18% 100%, rgba(245, 251, 255, 0.92) 30%, rgba(205, 230, 250, 0.35) 75%, transparent 100%),
-    radial-gradient(ellipse 42% 14px at 56% 100%, rgba(248, 252, 255, 0.95) 35%, rgba(205, 230, 250, 0.4) 75%, transparent 100%),
-    radial-gradient(ellipse 30% 11px at 88% 100%, rgba(245, 251, 255, 0.9) 30%, rgba(205, 230, 250, 0.35) 75%, transparent 100%),
-    linear-gradient(90deg, rgba(235, 247, 255, 0.45) 0%, transparent 4%, transparent 96%, rgba(235, 247, 255, 0.45) 100%) !important;
+    radial-gradient(ellipse 34% 12px at 18% 100%, rgba(248, 252, 255, 0.94) 35%, rgba(205, 230, 250, 0.35) 75%, transparent 100%),
+    radial-gradient(ellipse 40% 14px at 55% 100%, rgba(255, 255, 255, 0.96) 40%, rgba(205, 230, 250, 0.4) 75%, transparent 100%),
+    radial-gradient(ellipse 30% 11px at 86% 100%, rgba(248, 252, 255, 0.92) 35%, rgba(205, 230, 250, 0.35) 75%, transparent 100%) !important;
   box-shadow:
-    inset 0 0 8px 1px rgba(240, 249, 255, 0.55),
+    inset 0 0 10px 2px rgba(240, 249, 255, 0.55),
     inset 0 -3px 6px rgba(185, 218, 245, 0.5) !important;
 }
 
