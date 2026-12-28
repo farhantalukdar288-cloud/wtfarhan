@@ -11,6 +11,9 @@
   --accent: #b7e578;
   --accent-soft: rgba(183, 229, 120, 0.12);
   --ease-aesthetic: cubic-bezier(0.22, 1, 0.36, 1);
+  --beat: 0;
+  --vignette-spread: 68%;
+  --vignette-alpha: 0.44;
 }
 
 @keyframes aestheticRise {
@@ -67,11 +70,12 @@ a {
   height: 82px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   border-bottom: 1px solid var(--line);
 }
 
 .brand {
+  display: none !important;
   font-size: 28px;
   font-weight: 900;
   letter-spacing: -2px;
@@ -1089,10 +1093,11 @@ a {
 
 .spotify-polaroid-wrap {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.65fr);
-  gap: 18px;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+  gap: 20px;
   align-items: start;
-  padding: 8px 0 70px;
+  padding: 8px 0 72px;
+  width: 100%;
 }
 
 .spotify-polaroid {
@@ -1103,10 +1108,4 @@ a {
   box-shadow: 0 22px 55px rgba(0, 0, 0, 0.34);
   transform: none;
   min-width: 0;
-}
-
-.spotify-polaroid-top {
-  display: grid;
-  grid-template-columns: 130px 1fr;
-  gap: 18px;
-  align-items:
+  width:
