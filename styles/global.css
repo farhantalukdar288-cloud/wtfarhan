@@ -2545,3 +2545,21 @@ footer {
   display: flex;
   flex-direction: column;
 }
+html,
+body,
+.site,
+.cards,
+.magnet-card,
+.magnet-card * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input,
+textarea,
+[contenteditable='true'] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
