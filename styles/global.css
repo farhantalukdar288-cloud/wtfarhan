@@ -2592,3 +2592,103 @@ textarea,
     transform: translateX(0);
   }
 }
+:root {
+  --vignette-spread: 68%;
+  --vignette-alpha: 0.44;
+}
+
+/* 1. Page Breath / Ambient Pulse */
+.ambient-breath {
+  position: fixed;
+  inset: -18%;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    circle at 50% 24%,
+    rgba(255, 255, 255, 0.055),
+    rgba(255, 255, 255, 0.015) 45%,
+    transparent 72%
+  );
+  animation: page-breath 9.5s ease-in-out infinite;
+}
+
+@keyframes page-breath {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale(0.97) translateY(0);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.04) translateY(-10px);
+  }
+}
+
+/* 2. Edge Vignette Shift on Scroll */
+.ambient-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: radial-gradient(
+    circle at 50% 50%,
+    transparent var(--vignette-spread),
+    rgba(0, 0, 0, var(--vignette-alpha)) 100%
+  );
+  transition: background 0.18s ease-out;
+}
+
+/* 3. Ink Ripple on Tap */
+.ink-ripple-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 40;
+}
+
+.ink-ripple {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%) scale(0.2);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.14) 0%, transparent 72%);
+  animation: ink-ripple-expand 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes ink-ripple-expand {
+  0% {
+    opacity: 0.75;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(6.8);
+  }
+}
+
+/* 4. Tab-Return Note */
+.tab-return-note {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(18, 18, 22, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.32s ease, transform 0.32s ease;
+  z-index: 50;
+}
+
+.tab-return-note.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
