@@ -2823,4 +2823,9 @@ textarea,
 .check-it-out-header h2 {
   margin: 0;
 }
+/* Section 07: Check It Out */
+.cards article.check-it-out-card {
+  grid-column: 1 / -1;
+  min-height: 175px;
+}
 
