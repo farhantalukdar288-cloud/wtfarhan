@@ -1,44 +1,103 @@
-import Head from 'next/head';
-import Link from 'next/link';
-import { ArrowRight, Sparkles } from 'lucide-react';
-import MagnetCard from '../components/MagnetCard';
-import CheekyLink from '../components/CheekyLink';
+import Head from "next/head";
+import CheekyLink from "../components/CheekyLink";
+import MagnetCard from "../components/MagnetCard";
 
 export default function Home() {
-    return (
-        <>
-            <Head>
-                <title>FARHAN — My World</title>
-                <meta name="description" content="A personal corner of the internet for Farhan Talukdar." />
-                <link rel="manifest" href="/manifest.json" />
-            </Head>
-            <main className="site">
-                <nav className="nav">
-                    <div className="navlinks">
-                        <Link href="/about">About</Link>
-                        <Link href="/contact">Contact</Link>
-                        <Link href="/socials">Socials</Link>
-                    </div>
-                </nav>
-                <section className="hero">
-                    <div className="eyebrow"><Sparkles size={15} /> PERSONAL SPACE</div>
-                    <h1>Hey, I’m <em>FARHAN.</em></h1>
-                    <p className="lead">Welcome to my little corner of the internet — everything here is about me, my links, and the places you can find me online.</p>
-                    <div className="actions">
-                        <Link href="/about" className="primary">Get to know me <ArrowRight size={18} /></Link>
-                        <Link href="/contact" className="secondary">Contact me</Link>
-                    </div>
-                </section>
-                <section className="cards">
-                    <article className="snow-card"><MagnetCard><span className="num">01</span><h2>Chat With My AI</h2><p>Ask my AI about me, my interests, favourites and the story behind this little website.</p><Link href="/chat">Chat now →</Link></MagnetCard></article>
-                    <article className="snow-card"><MagnetCard><span className="num">02</span><h2>Who I am</h2><p>A personal profile with my story, interests and what I’m working toward.</p><Link href="/about">Explore →</Link></MagnetCard></article>
-                    <article className="snow-card"><MagnetCard><span className="num">03</span><h2>Reach me</h2><p>My public contact details in one simple, easy-to-share place.</p><Link href="/contact">Contact →</Link></MagnetCard></article>
-                    <article className="snow-card"><MagnetCard><span className="num">04</span><h2>Find me</h2><p>My social profiles and other public accounts, all together.</p><Link href="/socials">Socials →</Link></MagnetCard></article>
-                    <article className="snow-card"><MagnetCard><span className="num">05</span><h2>A Note From Me</h2><p>A small, honest note about why I made this little corner of the internet.</p><Link href="/note">Read my note →</Link></MagnetCard></article>
-                    <article className="snow-card"><MagnetCard><span className="num">06</span><h2>Interest & More</h2><p>A closer look at the things I keep coming back to — beyond the usual profile.</p><CheekyLink href="/interests" label="Open the space" /></MagnetCard></article>
-                </section>
-                <footer><span>© 2026 FARHAN</span><span>Made for my world.</span></footer>
-            </main>
-        </>
-    );
+  return (
+    <>
+      <Head>
+        <title>Farhan — Personal Archive</title>
+        <meta
+          name="description"
+          content="A personal profile, playlists, favorite films, and a collection of moments."
+        />
+      </Head>
+
+      <header className="site-header">
+        <span className="brand">wtfarhan</span>
+        <nav className="nav">
+          <CheekyLink href="/about">About</CheekyLink>
+          <CheekyLink href="/playlist">Playlist</CheekyLink>
+          <CheekyLink href="/movies">Movies</CheekyLink>
+          <CheekyLink href="/gallery">Gallery</CheekyLink>
+          <CheekyLink href="/contact">Contact</CheekyLink>
+        </nav>
+      </header>
+
+      <main className="page">
+        <section className="hero">
+          <p className="eyebrow">A quiet corner on the web</p>
+          <h1>
+            Welcome to <span>Farhan’s</span> personal archive.
+          </h1>
+          <p className="lead">
+            Not a portfolio and not a resume — just a clean space to keep
+            my story, the music I replay, the films that stay with me, and a
+            few frames from everyday life.
+          </p>
+        </section>
+
+        <section className="cards">
+          <MagnetCard href="/about" className="card snow-card">
+            <span className="num">01</span>
+            <h2>About Me</h2>
+            <p>
+              Background, interests, and a simple snapshot of who I am.
+            </p>
+          </MagnetCard>
+
+          <MagnetCard href="/playlist" className="card snow-card">
+            <span className="num">02</span>
+            <h2>Playlist</h2>
+            <p>
+              Songs for late nights, long walks, and quiet focus.
+            </p>
+          </MagnetCard>
+
+          <MagnetCard href="/movies" className="card snow-card">
+            <span className="num">03</span>
+            <h2>Movies</h2>
+            <p>
+              Films and stories worth watching more than once.
+            </p>
+          </MagnetCard>
+
+          <MagnetCard href="/gallery" className="card snow-card">
+            <span className="num">04</span>
+            <h2>Gallery</h2>
+            <p>
+              Captured moments, light, and small details I wanted to keep.
+            </p>
+          </MagnetCard>
+
+          <MagnetCard href="/social" className="card snow-card">
+            <span className="num">05</span>
+            <h2>Social</h2>
+            <p>
+              Where to find me around the internet.
+            </p>
+          </MagnetCard>
+
+          <MagnetCard href="/contact" className="card snow-card">
+            <span className="num">06</span>
+            <h2>Contact</h2>
+            <p>
+              Send a message or leave a quick note.
+            </p>
+          </MagnetCard>
+
+          <article
+            id="snow-avatar-zone"
+            className="card snow-card check-it-out-card"
+            aria-label="Check It Out — Interactive Snow Avatar"
+          >
+            <div className="check-it-out-header">
+              <span className="num">07</span>
+              <h2>Check It Out</h2>
+            </div>
+          </article>
+        </section>
+      </main>
+    </>
+  );
 }
