@@ -2692,3 +2692,50 @@ textarea,
   opacity: 1;
   transform: translateY(0);
 }
+/* 5. Horizon Light Leak */
+.ambient-light-leak {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  overflow: hidden;
+  mix-blend-mode: screen;
+}
+
+.ambient-light-leak::before {
+  content: '';
+  position: absolute;
+  top: -15%;
+  left: -40%;
+  width: 55vw;
+  height: 130vh;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 196, 132, 0.08) 38%,
+    rgba(168, 208, 255, 0.11) 62%,
+    transparent 100%
+  );
+  filter: blur(42px);
+  transform: translateX(-120%) rotate(12deg);
+  opacity: 0;
+  animation: horizon-leak-sweep 16s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+@keyframes horizon-leak-sweep {
+  0%, 58% {
+    transform: translateX(-120%) rotate(12deg);
+    opacity: 0;
+  }
+  70% {
+    opacity: 0.78;
+  }
+  84% {
+    transform: translateX(260%) rotate(12deg);
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateX(300%) rotate(12deg);
+    opacity: 0;
+  }
+}
