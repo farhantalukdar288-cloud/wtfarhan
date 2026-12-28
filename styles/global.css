@@ -2739,7 +2739,7 @@ textarea,
     opacity: 0;
   }
 }
-/* Clean Override: Zero Dashed Dots & Real Soft Snow Inside Cards */
+/* Smooth & Realistic Soft Snow Mound Inside Cards */
 .cards {
   gap: 24px !important;
 }
@@ -2753,6 +2753,7 @@ textarea,
     0 14px 32px rgba(0, 0, 0, 0.5) !important;
 }
 
+/* Soft, Rounded & Realistic Top Snow Mound (Zero Sharp Zigzag) */
 .cards article.snow-card::before {
   content: '' !important;
   position: absolute !important;
@@ -2760,21 +2761,23 @@ textarea,
   top: 0 !important;
   left: 0 !important;
   right: 0 !important;
-  height: 22px !important;
+  height: 28px !important;
   border: none !important;
   border-radius: 0 !important;
+  clip-path: none !important;
   pointer-events: none !important;
   z-index: 4 !important;
-  background: linear-gradient(180deg, #ffffff 0%, #e4f3ff 65%, rgba(215, 236, 252, 0.2) 100%) !important;
-  clip-path: polygon(
-    0% 0%, 100% 0%, 100% 48%,
-    92% 72%, 83% 42%, 74% 82%, 64% 48%,
-    53% 88%, 42% 52%, 31% 84%, 20% 45%,
-    10% 75%, 3% 48%, 0% 60%
-  ) !important;
-  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.65)) !important;
+  background:
+    radial-gradient(ellipse 22% 16px at 10% 0%, #ffffff 42%, #e6f4ff 72%, transparent 100%),
+    radial-gradient(ellipse 28% 20px at 32% 0%, #ffffff 48%, #e2f2ff 75%, transparent 100%),
+    radial-gradient(ellipse 24% 15px at 54% 0%, #ffffff 42%, #e6f4ff 72%, transparent 100%),
+    radial-gradient(ellipse 30% 21px at 76% 0%, #ffffff 50%, #e0f0ff 76%, transparent 100%),
+    radial-gradient(ellipse 20% 16px at 94% 0%, #ffffff 44%, #e6f4ff 72%, transparent 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(232, 245, 255, 0.55) 35%, transparent 100%) !important;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.5)) !important;
 }
 
+/* Soft Bottom & Side Snow Rim Inside Card */
 .cards article.snow-card::after {
   content: '' !important;
   position: absolute !important;
@@ -2797,3 +2800,4 @@ textarea,
   position: relative;
   z-index: 5;
 }
+
