@@ -73,6 +73,7 @@ export default function AmbientDetails() {
     return (
         <>
             <div className="ambient-breath" aria-hidden="true" />
+            <div className="ambient-light-leak" aria-hidden="true" />
             <div className="ambient-vignette" aria-hidden="true" />
 
             <div className="ink-ripple-layer" aria-hidden="true">
