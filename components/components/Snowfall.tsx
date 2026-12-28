@@ -24,19 +24,6 @@ interface CardRect {
   el: HTMLElement;
 }
 
-interface AvatarParticle {
-  bx: number;
-  by: number;
-  part: 'head' | 'torso' | 'armL' | 'armR' | 'legL' | 'legR';
-  r: number;
-  alpha: number;
-  sx: number;
-  sy: number;
-  svx: number;
-  svy: number;
-  phase: number;
-}
-
 export default function Snowfall() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -58,8 +45,6 @@ export default function Snowfall() {
     const count = prefersReduced ? 18 : isMobile ? 65 : 115;
 
     let cardRects: CardRect[] = [];
-    let avatarZoneEl: HTMLElement | null = null;
-    let avatarZoneRect: DOMRect | null = null;
 
     const updateCardRects = () => {
       const cards = Array.from(document.querySelectorAll<HTMLElement>('.cards article'));
@@ -73,8 +58,6 @@ export default function Snowfall() {
           el,
         };
       });
-      avatarZoneEl = document.getElementById('snow-avatar-zone');
-      avatarZoneRect = avatarZoneEl ? avatarZoneEl.getBoundingClientRect() : null;
     };
 
     const createFlake = (initial = false): Flake => ({
@@ -95,61 +78,6 @@ export default function Snowfall() {
 
     const flakes: Flake[] = Array.from({ length: count }, () => createFlake(true));
 
-    // Snow-Particle Human Avatar for Section 07 ("Check It Out")
-    const avatarParticles: AvatarParticle[] = [];
-    const addPart = (
-      n: number,
-      part: AvatarParticle['part'],
-      gen: () => { bx: number; by: number }
-    ) => {
-      for (let i = 0; i < n; i++) {
-        const { bx, by } = gen();
-        avatarParticles.push({
-          bx,
-          by,
-          part,
-          r: 1.15 + Math.random() * 1.1,
-          alpha: 0.7 + Math.random() * 0.3,
-          sx: 0,
-          sy: 0,
-          svx: 0,
-          svy: 0,
-          phase: Math.random() * Math.PI * 2,
-        });
-      }
-    };
-
-    addPart(22, 'head', () => {
-      const a = Math.random() * Math.PI * 2;
-      const rad = Math.sqrt(Math.random()) * 7.5;
-      return { bx: Math.cos(a) * rad, by: -28 + Math.sin(a) * rad };
-    });
-    addPart(30, 'torso', () => ({
-      bx: (Math.random() - 0.5) * 11,
-      by: -18 + Math.random() * 22,
-    }));
-    addPart(11, 'armL', () => ({
-      bx: -7 - Math.random() * 3,
-      by: -15 + Math.random() * 16,
-    }));
-    addPart(11, 'armR', () => ({
-      bx: 7 + Math.random() * 3,
-      by: -15 + Math.random() * 16,
-    }));
-    addPart(11, 'legL', () => ({
-      bx: -3.5 + (Math.random() - 0.5) * 3.5,
-      by: 4 + Math.random() * 20,
-    }));
-    addPart(11, 'legR', () => ({
-      bx: 3.5 + (Math.random() - 0.5) * 3.5,
-      by: 4 + Math.random() * 20,
-    }));
-
-    let avatarRelX = 0.25;
-    let avatarDir = 1;
-    let walkCycle = 0;
-
-    // Interactive Frost Wipe & Snow Brush on Touch/Move
     const wipeSnowAt = (px: number, py: number) => {
       const radius = isMobile ? 48 : 65;
       for (let i = 0; i < flakes.length; i++) {
@@ -161,23 +89,6 @@ export default function Snowfall() {
           f.cardIndex = -1;
           f.vy = 1.6 + Math.random() * 2.2;
           f.vx = (dx >= 0 ? 1 : -1) * (1.2 + Math.random() * 2.0);
-        }
-      }
-
-      if (avatarZoneRect) {
-        const r = avatarZoneRect;
-        if (px >= r.left && px <= r.right && py >= r.top && py <= r.bottom) {
-          const avX = r.left + 36 + avatarRelX * Math.max(40, r.width - 72);
-          const avY = r.bottom - 38;
-          if (Math.hypot(px - avX, py - avY) < 65) {
-            for (let i = 0; i < avatarParticles.length; i++) {
-              const p = avatarParticles[i];
-              const angle = Math.random() * Math.PI * 2;
-              const force = 2.5 + Math.random() * 4.5;
-              p.svx += Math.cos(angle) * force;
-              p.svy += Math.sin(angle) * force - 1.5;
-            }
-          }
         }
       }
     };
@@ -297,80 +208,6 @@ export default function Snowfall() {
           ? `rgba(255, 255, 255, ${Math.min(1, f.alpha + 0.35).toFixed(2)})`
           : `rgba(238, 245, 255, ${f.alpha.toFixed(2)})`;
         ctx.fill();
-      }
-
-      // Render Walking Snow-Particle Human Avatar inside Section 07 ("Check It Out")
-      if (avatarZoneRect) {
-        const r = avatarZoneRect;
-        if (r.bottom > 0 && r.top < height && r.width > 60) {
-          const walkSpan = Math.max(40, r.width - 72);
-          const speed = ((isMobile ? 0.55 : 0.75) * dt) / walkSpan;
-          avatarRelX += avatarDir * speed;
-
-          if (avatarRelX >= 1) {
-            avatarRelX = 1;
-            avatarDir = -1;
-          } else if (avatarRelX <= 0) {
-            avatarRelX = 0;
-            avatarDir = 1;
-          }
-
-          walkCycle += 0.14 * dt;
-          const baseX = r.left + 36 + avatarRelX * walkSpan;
-          const bobY = Math.abs(Math.sin(walkCycle)) * -2.2;
-          const baseY = r.bottom - 38 + bobY;
-
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(r.left + 2, r.top + 2, r.width - 4, r.height - 4);
-          ctx.clip();
-
-          const swing = Math.sin(walkCycle);
-
-          for (let i = 0; i < avatarParticles.length; i++) {
-            const p = avatarParticles[i];
-            p.sx += p.svx;
-            p.sy += p.svy;
-            p.svx *= 0.86;
-            p.svy *= 0.86;
-            p.sx *= 0.88;
-            p.sy *= 0.88;
-
-            let animX = p.bx;
-            let animY = p.by;
-
-            if (p.part === 'legL') {
-              const t = Math.max(0, (p.by - 4) / 20);
-              animX += swing * 5.5 * t;
-              animY -= Math.max(0, swing) * 2.5 * t;
-            } else if (p.part === 'legR') {
-              const t = Math.max(0, (p.by - 4) / 20);
-              animX -= swing * 5.5 * t;
-              animY -= Math.max(0, -swing) * 2.5 * t;
-            } else if (p.part === 'armL') {
-              const t = Math.max(0, (p.by + 15) / 16);
-              animX -= swing * 4.5 * t;
-            } else if (p.part === 'armR') {
-              const t = Math.max(0, (p.by + 15) / 16);
-              animX += swing * 4.5 * t;
-            }
-
-            animX += avatarDir * (-p.by * 0.06);
-
-            const shimmerX = Math.sin(now * 0.004 + p.phase) * 0.65;
-            const shimmerY = Math.cos(now * 0.004 + p.phase) * 0.65;
-
-            const px = baseX + animX + p.sx + shimmerX;
-            const py = baseY + animY + p.sy + shimmerY;
-
-            ctx.beginPath();
-            ctx.arc(px, py, p.r, 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(245, 250, 255, ${p.alpha.toFixed(2)})`;
-            ctx.fill();
-          }
-
-          ctx.restore();
-        }
       }
 
       rafId = requestAnimationFrame(render);
