@@ -30,36 +30,16 @@ export default function Snowfall() {
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     let w = window.innerWidth;
     let h = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 1.35);
+    let dpr = Math.min(window.devicePixelRatio || 1, w < 768 ? 1 : 1.25);
     let raf = 0;
     let frame = 0;
     let lastRenderTime = 0;
     let t = 0;
     let beat = 0;
+
     // A compact height map stores snow that has landed at the bottom of the screen.
     const moundSegments = 120;
     let snowBank = new Float32Array(moundSegments);
-
-    const resize = () => {
-      const oldWidth = w;
-      w = window.innerWidth;
-      h = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, w < 768 ? 1 : 1.25);
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (oldWidth > 0 && oldWidth !== w) {
-        // Preserve the accumulated snow when the viewport changes.
-        const old = snowBank;
-        snowBank = new Float32Array(moundSegments);
-        for (let i = 0; i < moundSegments; i++) {
-          const from = Math.min(moundSegments - 1, Math.floor(i * old.length / moundSegments));
-          snowBank[i] = old[from] || 0;
-        }
-      }
-    };
 
     const bankIndex = (x: number) =>
       Math.max(0, Math.min(moundSegments - 1, Math.floor((x / Math.max(1, w)) * moundSegments)));
@@ -75,36 +55,8 @@ export default function Snowfall() {
     const addSnow = (x: number, amount: number) => {
       const index = bankIndex(x);
       snowBank[index] = Math.min(h * 0.10, snowBank[index] + amount);
-      // A little spill into neighboring cells creates a soft, uneven snowdrift.
       if (index > 0) snowBank[index - 1] = Math.min(h * 0.10, snowBank[index - 1] + amount * 0.22);
       if (index < moundSegments - 1) snowBank[index + 1] = Math.min(h * 0.10, snowBank[index + 1] + amount * 0.22);
-    };
-
-    const drawSnowBank = () => {
-      // Soft, translucent snow drift. No outline or rectangular edge strokes.
-      const maxDepth = Math.max(0, ...Array.from(snowBank));
-      if (maxDepth < 0.5) return;
-
-      ctx.save();
-      const gradient = ctx.createLinearGradient(0, h - maxDepth - 8, 0, h);
-      gradient.addColorStop(0, 'rgba(245, 251, 255, 0.62)');
-      gradient.addColorStop(0.28, 'rgba(235, 246, 252, 0.42)');
-      gradient.addColorStop(1, 'rgba(220, 237, 247, 0.18)');
-
-      ctx.beginPath();
-      ctx.moveTo(0, h);
-      for (let i = 0; i < moundSegments; i++) {
-        const x = (i / (moundSegments - 1)) * w;
-        const height = bankHeightAt(x);
-        ctx.lineTo(x, h - height);
-      }
-      ctx.lineTo(w, h);
-      ctx.closePath();
-      ctx.fillStyle = gradient;
-      ctx.shadowColor = 'rgba(220, 240, 250, 0.16)';
-      ctx.shadowBlur = 2;
-      ctx.fill();
-      ctx.restore();
     };
 
     const makeFlake = (startAnywhere = true): Flake => {
@@ -130,9 +82,55 @@ export default function Snowfall() {
       };
     };
 
-    const getCount = () => reducedMotion ? 20 : (w < 768 ? 58 : 100);
-    resize();
-    let flakes = Array.from({ length: getCount() }, () => makeFlake());
+    const getCount = () => (reducedMotion ? 20 : w < 768 ? 58 : 100);
+
+    const applyCanvasSize = (prevW: number) => {
+      dpr = Math.min(window.devicePixelRatio || 1, w < 768 ? 1 : 1.25);
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (prevW > 0 && prevW !== w) {
+        const old = snowBank;
+        snowBank = new Float32Array(moundSegments);
+        for (let i = 0; i < moundSegments; i++) {
+          const from = Math.min(moundSegments - 1, Math.floor((i * old.length) / moundSegments));
+          snowBank[i] = old[from] || 0;
+        }
+      }
+    };
+
+    applyCanvasSize(w);
+    let flakes: Flake[] = Array.from({ length: getCount() }, () => makeFlake());
+
+    const drawSnowBank = () => {
+      let maxDepth = 0;
+      for (let i = 0; i < moundSegments; i++) {
+        if (snowBank[i] > maxDepth) maxDepth = snowBank[i];
+      }
+      if (maxDepth < 0.5) return;
+
+      ctx.save();
+      const gradient = ctx.createLinearGradient(0, h - maxDepth - 8, 0, h);
+      gradient.addColorStop(0, 'rgba(245, 251, 255, 0.62)');
+      gradient.addColorStop(0.28, 'rgba(235, 246, 252, 0.42)');
+      gradient.addColorStop(1, 'rgba(220, 237, 247, 0.18)');
+
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let i = 0; i < moundSegments; i++) {
+        const x = (i / (moundSegments - 1)) * w;
+        const height = bankHeightAt(x);
+        ctx.lineTo(x, h - height);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fillStyle = gradient;
+      ctx.fill();
+      ctx.restore();
+    };
 
     const drawCrystal = (r: number, alpha: number, rotation: number) => {
       ctx.save();
@@ -141,9 +139,8 @@ export default function Snowfall() {
       ctx.strokeStyle = '#f5fbff';
       ctx.lineWidth = 0.75;
       ctx.lineCap = 'round';
-      // Simple six-arm crystal: deliberately lightweight for mobile GPUs.
       for (let i = 0; i < 6; i++) {
-        const a = i * Math.PI / 3;
+        const a = (i * Math.PI) / 3;
         const x = Math.cos(a) * r;
         const y = Math.sin(a) * r;
         ctx.beginPath();
@@ -155,15 +152,55 @@ export default function Snowfall() {
     };
 
     const onResize = () => {
-      resize();
-      flakes = Array.from({ length: getCount() }, () => makeFlake());
+      const prevW = w;
+      const prevH = h;
+      w = window.innerWidth;
+      h = window.innerHeight;
+
+      const widthChanged = Math.abs(w - prevW) > 1;
+      const heightChanged = Math.abs(h - prevH) > 1;
+      if (!widthChanged && !heightChanged) return;
+
+      applyCanvasSize(widthChanged ? prevW : 0);
+
+      // Only reset flakes on real width changes (e.g. orientation flip);
+      // keep existing flakes alive during mobile address-bar height shifts.
+      if (widthChanged) {
+        flakes = Array.from({ length: getCount() }, () => makeFlake());
+      } else {
+        const target = getCount();
+        if (flakes.length > target) {
+          flakes = flakes.slice(0, target);
+        } else if (flakes.length < target) {
+          while (flakes.length < target) flakes.push(makeFlake(true));
+        }
+        for (let i = 0; i < flakes.length; i++) {
+          if (flakes[i].y > h + 18) flakes[i].y = Math.random() * h;
+        }
+      }
     };
-    window.addEventListener('resize', onResize);
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (raf) {
+          window.cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (!raf) {
+        lastRenderTime = 0;
+        raf = window.requestAnimationFrame(render);
+      }
+    };
+
+    window.addEventListener('resize', onResize, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const render = (now = 0) => {
       raf = window.requestAnimationFrame(render);
+      if (document.hidden) return;
       if (now - lastRenderTime < 33) return;
       lastRenderTime = now;
+
       frame++;
       t += 0.012;
       if (frame % 8 === 0) {
@@ -172,6 +209,7 @@ export default function Snowfall() {
         );
         beat = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
       }
+
       ctx.clearRect(0, 0, w, h);
       const gust = Math.sin(t * 0.65) * 0.35 + Math.sin(t * 1.4) * 0.15 + beat * 0.25;
 
@@ -179,8 +217,6 @@ export default function Snowfall() {
         const f = flakes[i];
         f.phase += 0.012;
         f.rotation += f.spin;
-        // Gravity pulls flakes down. A small number bounce upward once on landing,
-        // then fall back and settle into the growing snowbank.
         f.vy += f.bounced ? 0.055 : 0;
         f.y += f.vy * (reducedMotion ? 0.45 : 1);
         f.x += gust * f.wind + Math.sin(f.phase) * f.sway;
@@ -230,8 +266,9 @@ export default function Snowfall() {
 
     raf = window.requestAnimationFrame(render);
     return () => {
-      window.cancelAnimationFrame(raf);
+      if (raf) window.cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, []);
 
@@ -245,7 +282,7 @@ export default function Snowfall() {
         width: '100vw',
         height: '100vh',
         pointerEvents: 'none',
-        zIndex: 30,
+        zIndex: 2,
       }}
     />
   );
