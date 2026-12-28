@@ -2800,4 +2800,27 @@ textarea,
   position: relative;
   z-index: 5;
 }
+/* Section 07: Check It Out — Snow Avatar Stage */
+.check-it-out-card {
+  grid-column: 1 / -1;
+  min-height: 155px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.check-it-out-header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  position: relative;
+  z-index: 2;
+}
+
+.check-it-out-header h2 {
+  margin: 0;
+}
 
