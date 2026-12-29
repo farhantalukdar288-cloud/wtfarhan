@@ -1,343 +1,502 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { MASTER_PROFILE_RULES, MASTER_PROFILE_SEED } from '../../backend/master-profile';
+import crypto from 'crypto';
+import { getJson, setJson, hasUpstash } from '../../lib/upstash';
 
-const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
-const SUPABASE_KEY = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim();
-const GEMINI_KEY = (process.env.GEMINI_API_KEY || '').trim();
-const ADMIN_PASS = '20090401';
-const MODELS = ['gemini-3-flash-preview', 'gemini-2.5-pro'];
-
-const UNAVAILABLE_MSG = 'AI is currently unavailable. Please try again later.';
-
-async function callGeminiWithFallback(contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }>) {
-  let lastError = 'Gemini API error';
-
-  for (const model of MODELS) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const aiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': GEMINI_KEY,
-          },
-          body: JSON.stringify({ contents }),
-        }
-      );
-
-      const aiData = await aiRes.json();
-      if (aiRes.ok) {
-        return aiData;
-      }
-
-      const msg = String(aiData?.error?.message || `Gemini API error (${aiRes.status})`);
-      lastError = msg;
-
-      const isOverloaded =
-        aiRes.status === 429 ||
-        aiRes.status === 503 ||
-        /high demand|overloaded|unavailable|quota|capacity/i.test(msg);
-
-      if (isOverloaded && attempt === 0) {
-        await new Promise((r) => setTimeout(r, 800));
-        continue;
-      }
-
-      if (isOverloaded) {
-        break;
-      }
-
-      throw new Error(msg);
-    }
-  }
-
-  throw new Error(lastError);
+export interface VisitorNote {
+    id: string;
+    name: string;
+    message: string;
+    createdAt: string;
 }
 
-async function sb(path: string, options: RequestInit = {}) {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
-    ...options,
-    headers: {
-      apikey: SUPABASE_KEY,
-      Authorization: `Bearer ${SUPABASE_KEY}`,
-      'Content-Type': 'application/json',
-      Prefer: 'return=representation',
-      ...(options.headers || {}),
+export interface MusicTrack {
+    id: string;
+    title: string;
+    subtitle: string;
+    url: string;
+    createdAt: string;
+}
+
+export interface MovieItem {
+    id: string;
+    title: string;
+    subtitle: string;
+    url: string;
+    createdAt: string;
+}
+
+export interface ChatTurn {
+    role: 'user' | 'assistant';
+    content: string;
+    createdAt?: string;
+}
+
+export interface DeviceDetails {
+    deviceName: string;
+    deviceType: string;
+    os: string;
+    browser: string;
+    screen: string;
+    language: string;
+    timezone: string;
+    userAgent: string;
+}
+
+export interface ChatSessionRecord {
+    id: string;
+    startedAt: string;
+    updatedAt: string;
+    firstQuestion: string;
+    device?: DeviceDetails;
+    messages: ChatTurn[];
+}
+
+export interface VisitStartRecord {
+    id: string;
+    visitedAt: string;
+    ip: string;
+    country: string;
+    city: string;
+    region: string;
+    locationLabel: string;
+    locationSource: string;
+    device: DeviceDetails;
+}
+
+export interface WallPost {
+    id: string;
+    alias: string;
+    tag: string;
+    message: string;
+    likes: number;
+    createdAt: string;
+}
+
+const NOTES_KEY = 'wtfarhan:visitor_notes_v1';
+const MUSIC_KEY = 'wtfarhan:music_tracks_v1';
+const MOVIES_KEY = 'wtfarhan:movies_v1';
+const CHATS_KEY = 'wtfarhan:chat_sessions_v1';
+const VISITS_KEY = 'wtfarhan:chat_visits_v1';
+const WALL_KEY = 'wtfarhan:secret_wall_v1';
+
+const DEFAULT_TRACKS: MusicTrack[] = [
+    {
+        id: 'default-track-1',
+        title: 'Playlist 01',
+        subtitle: 'Spotify playlist',
+        url: 'https://spotify.com',
+        createdAt: '2026-04-01T00:00:00.000Z',
     },
-  });
-  if (!res.ok) throw new Error(await res.text());
-  const text = await res.text();
-  return text ? JSON.parse(text) : [];
+    {
+        id: 'default-track-2',
+        title: 'Playlist 02',
+        subtitle: 'Spotify playlist',
+        url: 'https://spotify.com',
+        createdAt: '2026-04-01T00:01:00.000Z',
+    },
+    {
+        id: 'default-track-3',
+        title: 'Playlist 03',
+        subtitle: 'Spotify playlist',
+        url: 'https://spotify.com',
+        createdAt: '2026-04-01T00:02:00.000Z',
+    },
+    {
+        id: 'default-track-4',
+        title: 'Playlist 04',
+        subtitle: 'Spotify playlist',
+        url: 'https://spotify.com',
+        createdAt: '2026-04-01T00:03:00.000Z',
+    },
+];
+
+function cleanText(value: unknown, max: number) {
+    return typeof value === 'string'
+        ? value.replace(/\r\n/g, '\n').trim().slice(0, max)
+        : '';
 }
 
-function checkAdmin(password: string) {
-  if (String(password || '').trim() !== ADMIN_PASS) throw new Error('Wrong admin password.');
+function getExpectedAdminToken() {
+    const password = process.env.ADMIN_PASSWORD || '';
+    if (!password) return '';
+    return crypto.createHash('sha256').update(`wtfarhan:${password}`).digest('hex');
+}
+
+function isAuthorized(req: NextApiRequest) {
+    const expected = getExpectedAdminToken();
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    if (!expected || !token || token.length !== expected.length) return false;
+    return crypto.timingSafeEqual(Buffer.from(token), Buffer.from(expected));
+}
+
+function isAllowedSpotifyUrl(raw: string) {
+    try {
+        const url = new URL(raw);
+        if (url.protocol !== 'https:') return false;
+        if (url.hostname !== 'spotify.com') return false;
+        return /^\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode|show)\/[a-zA-Z0-9]+/.test(url.pathname);
+    } catch {
+        return false;
+    }
+}
+
+function isAllowedMovieUrl(raw: string) {
+    try {
+        const url = new URL(raw);
+        if (url.protocol !== 'https:') return false;
+        const host = url.hostname.replace(/^www\./, '');
+        return host === 'youtube.com' || host === 'youtu.be' || host === 'youtube.com';
+    } catch {
+        return false;
+    }
+}
+
+function cleanDevice(raw: unknown): DeviceDetails {
+    const source = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+    return {
+        deviceName: cleanText(source.deviceName, 120) || 'Unknown Device',
+        deviceType: cleanText(source.deviceType, 40) || 'Unknown',
+        os: cleanText(source.os, 60) || 'Unknown OS',
+        browser: cleanText(source.browser, 60) || 'Unknown Browser',
+        screen: cleanText(source.screen, 40) || 'Unknown',
+        language: cleanText(source.language, 30) || 'Unknown',
+        timezone: cleanText(source.timezone, 80) || 'Unknown',
+        userAgent: cleanText(source.userAgent, 320),
+    };
+}
+
+function firstHeader(req: NextApiRequest, names: string[]) {
+    for (const name of names) {
+        const value = req.headers[name];
+        if (typeof value === 'string' && value.trim()) return value.trim();
+        if (Array.isArray(value) && value[0]?.trim()) return value[0].trim();
+    }
+    return '';
+}
+
+function decodeHeader(value: string) {
+    if (!value) return '';
+    try {
+        return decodeURIComponent(value);
+    } catch {
+        return value;
+    }
+}
+
+function getNetworkDetails(req: NextApiRequest) {
+    const forwarded = firstHeader(req, ['x-forwarded-for', 'x-real-ip', 'cf-connecting-ip']);
+    const ip = forwarded.split(',')[0]?.trim() || req.socket.remoteAddress || 'Unknown';
+    const country = decodeHeader(firstHeader(req, ['x-vercel-ip-country', 'cf-ipcountry']));
+    const city = decodeHeader(firstHeader(req, ['x-vercel-ip-city']));
+    const region = decodeHeader(firstHeader(req, ['x-vercel-ip-country-region']));
+    const parts = [city, region, country].filter(Boolean);
+    return {
+        ip: cleanText(ip, 80) || 'Unknown',
+        country: cleanText(country, 80),
+        city: cleanText(city, 80),
+        region: cleanText(region, 80),
+        locationLabel: cleanText(parts.join(', '), 180) || 'Approximate location unavailable',
+    };
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-  const { httpMethod = 'GET', path = '', body = {} } = req.body || {};
-  const cleanPath = String(path).split('?').at(0) || '';
+    const resource = typeof req.query.resource === 'string' ? req.query.resource : '';
 
-  try {
-    // 1. AI Chat
-    if (cleanPath === '/api/chat' && httpMethod === 'POST') {
-      if (!GEMINI_KEY) {
-        return res.json({ text: UNAVAILABLE_MSG, reply: UNAVAILABLE_MSG });
-      }
-
-      const rawMsgs = Array.isArray(body.messages) ? body.messages : [];
-      const cleanMsgs = rawMsgs
-        .map((m: any) => ({
-          role: m?.role === 'assistant' ? 'model' : 'user',
-          text: String(m?.content ?? m?.text ?? '').trim(),
-        }))
-        .filter((m: any) => m.text.length > 0);
-
-      let lastUserText = '';
-      if (cleanMsgs.length > 0 && cleanMsgs.at(-1)?.role === 'user') {
-        lastUserText = cleanMsgs.at(-1)!.text;
-      } else {
-        lastUserText = String(body.message || body.prompt || '').trim() || 'Hello';
-      }
-
-      const historyMsgs =
-        cleanMsgs.length > 0 && cleanMsgs.at(-1)?.role === 'user'
-          ? cleanMsgs.slice(0, -1).slice(-10)
-          : cleanMsgs.slice(-10);
-
-      const serializedProfile = JSON.stringify(MASTER_PROFILE_SEED, null, 2);
-
-      const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: `SYSTEM RULES:\n${MASTER_PROFILE_RULES}\n\nMASTER PROFILE ABOUT FARHAN:\n${serializedProfile}`,
-            },
-          ],
-        },
-        {
-          role: 'model',
-          parts: [{ text: 'Understood. I will answer strictly as Farhan’s assistant using only these facts.' }],
-        },
-      ];
-
-      for (const item of historyMsgs) {
-        const prevRole = contents.at(-1)?.role;
-        if (prevRole !== item.role) {
-          contents.push({
-            role: item.role,
-            parts: [{ text: item.text }],
-          });
+    if (resource === 'login') {
+        if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
+        const expected = getExpectedAdminToken();
+        if (!expected) return res.status(503).json({ error: 'ADMIN_PASSWORD is not set in Vercel environment variables.' });
+        const password = typeof req.body?.password === 'string' ? req.body.password : '';
+        const provided = crypto.createHash('sha256').update(`wtfarhan:${password}`).digest('hex');
+        if (!crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected))) {
+            return res.status(401).json({ error: 'Wrong password.' });
         }
-      }
-
-      if (contents.at(-1)?.role === 'user') {
-        contents.at(-1)!.parts[0].text = `${contents.at(-1)!.parts[0].text}\n\n${lastUserText}`.trim();
-      } else {
-        contents.push({
-          role: 'user',
-          parts: [{ text: lastUserText }],
-        });
-      }
-
-      let reply = UNAVAILABLE_MSG;
-
-      try {
-        const aiData = await callGeminiWithFallback(contents);
-        reply =
-          aiData?.candidates?.at(0)?.content?.parts?.at(0)?.text ||
-          UNAVAILABLE_MSG;
-      } catch (aiErr: any) {
-        console.error('GEMINI ERROR:', aiErr?.message || aiErr);
-        reply = UNAVAILABLE_MSG;
-      }
-
-      if (body.sessionId) {
-        const savedMessages = [
-          ...rawMsgs,
-          { role: 'assistant', content: reply, createdAt: new Date().toISOString() },
-        ].slice(-50);
-
-        await sb('kv_store', {
-          method: 'POST',
-          headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
-          body: JSON.stringify({
-            key: `chat:${body.sessionId}`,
-            value: {
-              sessionId: body.sessionId,
-              updatedAt: new Date().toISOString(),
-              device: body.device || {},
-              messages: savedMessages,
-            },
-          }),
-        });
-      }
-
-      return res.json({ text: reply, reply });
+        return res.status(200).json({ token: expected });
     }
 
-    // 2. Chat Visits
-    if (cleanPath === '/api/chat-visits' && httpMethod === 'POST') {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      await sb('kv_store', {
-        method: 'POST',
-        body: JSON.stringify({
-          key: `visit:${id}`,
-          value: {
-            id,
-            sessionId: body.sessionId,
-            startedAt: new Date().toISOString(),
-            device: body.device || {},
-          },
-        }),
-      });
-      return res.json({ ok: true });
+    if (resource === 'notes') {
+        if (req.method === 'POST') {
+            if (!hasUpstash()) return res.status(503).json({ error: 'Notes storage is not configured yet.' });
+            const name = cleanText(req.body?.name, 50) || 'Anonymous';
+            const message = cleanText(req.body?.message, 700);
+            if (!message) return res.status(400).json({ error: 'Please write a short note first.' });
+
+            const existing = await getJson<VisitorNote[]>(NOTES_KEY, []);
+            const note: VisitorNote = {
+                id: `${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+                name,
+                message,
+                createdAt: new Date().toISOString(),
+            };
+            await setJson(NOTES_KEY, [note, ...existing].slice(0, 200));
+            return res.status(201).json({ ok: true });
+        }
+
+        if (req.method === 'GET') {
+            if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
+            if (!hasUpstash()) return res.status(200).json({ notes: [], configured: false });
+            const notes = await getJson<VisitorNote[]>(NOTES_KEY, []);
+            return res.status(200).json({ notes, configured: true });
+        }
+
+        if (req.method === 'DELETE') {
+            if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
+            const id = cleanText(req.body?.id || req.query.id, 80);
+            if (!id) return res.status(400).json({ error: 'Note ID is required.' });
+            const existing = await getJson<VisitorNote[]>(NOTES_KEY, []);
+            const updated = existing.filter((note) => note.id !== id);
+            await setJson(NOTES_KEY, updated);
+            return res.status(200).json({ ok: true, notes: updated });
+        }
+
+        return res.status(405).json({ error: 'Method not allowed.' });
     }
 
-    if (cleanPath.startsWith('/api/chat-visits/') && httpMethod === 'DELETE') {
-      checkAdmin(body.password);
-      const id = cleanPath.replace('/api/chat-visits/', '');
-      await sb(`kv_store?key=eq.visit:${encodeURIComponent(id)}`, { method: 'DELETE' });
-      return res.json({ ok: true });
+    if (resource === 'wall') {
+        if (req.method === 'GET') {
+            if (!hasUpstash()) return res.status(200).json({ posts: [], configured: false });
+            const posts = await getJson<WallPost[]>(WALL_KEY, []);
+            return res.status(200).json({ posts, configured: true });
+        }
+
+        if (req.method === 'POST') {
+            if (!hasUpstash()) return res.status(503).json({ error: 'Wall storage is not configured yet.' });
+            const alias = cleanText(req.body?.alias, 36) || 'Anonymous';
+            const allowedTags = ['Confession', '3AM Thought', 'Random Fact', 'For Farhan'];
+            const rawTag = cleanText(req.body?.tag, 24);
+            const tag = allowedTags.includes(rawTag) ? rawTag : '3AM Thought';
+            const message = cleanText(req.body?.message, 280);
+            if (!message) return res.status(400).json({ error: 'Write something first.' });
+
+            const existing = await getJson<WallPost[]>(WALL_KEY, []);
+            const post: WallPost = {
+                id: `${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+                alias,
+                tag,
+                message,
+                likes: 0,
+                createdAt: new Date().toISOString(),
+            };
+            const updated = [post, ...existing].slice(0, 150);
+            await setJson(WALL_KEY, updated);
+            return res.status(201).json({ ok: true, post, posts: updated });
+        }
+
+        if (req.method === 'PATCH') {
+            if (!hasUpstash()) return res.status(503).json({ error: 'Wall storage is not configured yet.' });
+            const id = cleanText(req.body?.id, 80);
+            if (!id) return res.status(400).json({ error: 'Post ID is required.' });
+            const existing = await getJson<WallPost[]>(WALL_KEY, []);
+            const updated = existing.map((p) =>
+                p.id === id ? { ...p, likes: Math.min(9999, (p.likes || 0) + 1) } : p
+            );
+            await setJson(WALL_KEY, updated);
+            return res.status(200).json({ ok: true, posts: updated });
+        }
+
+        if (req.method === 'DELETE') {
+            if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
+            const id = cleanText(req.body?.id || req.query.id, 80);
+            if (!id) return res.status(400).json({ error: 'Post ID is required.' });
+            const existing = await getJson<WallPost[]>(WALL_KEY, []);
+            const updated = existing.filter((p) => p.id !== id);
+            await setJson(WALL_KEY, updated);
+            return res.status(200).json({ ok: true, posts: updated });
+        }
+
+        return res.status(405).json({ error: 'Method not allowed.' });
     }
 
-    // 3. Visitor Notes
-    if (cleanPath === '/api/notes' && httpMethod === 'POST') {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      await sb('kv_store', {
-        method: 'POST',
-        body: JSON.stringify({
-          key: `note:${id}`,
-          value: {
-            id,
-            name: String(body.name || 'Anonymous').trim() || 'Anonymous',
-            message: String(body.message || '').trim(),
-            createdAt: new Date().toISOString(),
-          },
-        }),
-      });
-      return res.json({ ok: true });
+    if (resource === 'music') {
+        if (req.method === 'GET') {
+            if (!hasUpstash()) return res.status(200).json({ tracks: DEFAULT_TRACKS, configured: false });
+            const stored = await getJson<MusicTrack[] | null>(MUSIC_KEY, null);
+            const tracks = Array.isArray(stored) ? stored : DEFAULT_TRACKS;
+            return res.status(200).json({ tracks, configured: true });
+        }
+
+        if (req.method === 'POST') {
+            if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
+            if (!hasUpstash()) return res.status(503).json({ error: 'Music storage is not configured yet.' });
+            const title = cleanText(req.body?.title, 90);
+            const subtitle = cleanText(req.body?.subtitle, 90) || 'Spotify pick';
+            const url = cleanText(req.body?.url, 400);
+            if (!title) return res.status(400).json({ error: 'Please enter a track or playlist title.' });
+            if (!isAllowedSpotifyUrl(url)) return res.status(400).json({ error: 'Please paste a valid https://spotify.com... link.' });
+
+            const stored = await getJson<MusicTrack[] | null>(MUSIC_KEY, null);
+            const existing = Array.isArray(stored) ? stored : DEFAULT_TRACKS;
+            const track: MusicTrack = {
+                id: `${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+                title,
+                subtitle,
+                url,
+                createdAt: new Date().toISOString(),
+            };
+            const updated = [track, ...existing].slice(0, 60);
+            await setJson(MUSIC_KEY, updated);
+            return res.status(201).json({ ok: true, tracks: updated });
+        }
+
+        if (req.method === 'DELETE') {
+            if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
+            const id = cleanText(req.body?.id || req.query.id, 80);
+            if (!id) return res.status(400).json({ error: 'Track ID is required.' });
+            const stored = await getJson<MusicTrack[] | null>(MUSIC_KEY, null);
+            const existing = Array.isArray(stored) ? stored : DEFAULT_TRACKS;
+            const updated = existing.filter((track) => track.id !== id);
+            await setJson(MUSIC_KEY, updated);
+            return res.status(200).json({ ok: true, tracks: updated });
+        }
+
+        return res.status(405).json({ error: 'Method not allowed.' });
     }
 
-    if (cleanPath.startsWith('/api/notes/') && httpMethod === 'DELETE') {
-      checkAdmin(body.password);
-      const id = cleanPath.replace('/api/notes/', '');
-      await sb(`kv_store?key=eq.note:${encodeURIComponent(id)}`, { method: 'DELETE' });
-      return res.json({ ok: true });
+    if (resource === 'movies') {
+        if (req.method === 'GET') {
+            if (!hasUpstash()) return res.status(200).json({ movies: [], configured: false });
+            const movies = await getJson<MovieItem[]>(MOVIES_KEY, []);
+            return res.status(200).json({ movies: Array.isArray(movies) ? movies : [], configured: true });
+        }
+
+        if (req.method === 'POST') {
+            if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
+            if (!hasUpstash()) return res.status(503).json({ error: 'Movies storage is not configured yet.' });
+            const title = cleanText(req.body?.title, 100);
+            const subtitle = cleanText(req.body?.subtitle, 90) || 'Movie pick';
+            const url = cleanText(req.body?.url, 400);
+            if (!title) return res.status(400).json({ error: 'Please enter a movie title.' });
+            if (!isAllowedMovieUrl(url)) return res.status(400).json({ error: 'Please paste a valid YouTube movie or trailer link.' });
+
+            const movies = await getJson<MovieItem[]>(MOVIES_KEY, []);
+            const movie: MovieItem = {
+                id: `${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+                title,
+                subtitle,
+                url,
+                createdAt: new Date().toISOString(),
+            };
+            const updated = [movie, ...(Array.isArray(movies) ? movies : [])].slice(0, 60);
+            await setJson(MOVIES_KEY, updated);
+            return res.status(201).json({ ok: true, movies: updated });
+        }
+
+        if (req.method === 'DELETE') {
+            if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
+            const id = cleanText(req.body?.id || req.query.id, 80);
+            if (!id) return res.status(400).json({ error: 'Movie ID is required.' });
+            const movies = await getJson<MovieItem[]>(MOVIES_KEY, []);
+            const updated = (Array.isArray(movies) ? movies : []).filter((movie) => movie.id !== id);
+            await setJson(MOVIES_KEY, updated);
+            return res.status(200).json({ ok: true, movies: updated });
+        }
+
+        return res.status(405).json({ error: 'Method not allowed.' });
     }
 
-    // 4. Spotify Music
-    if (cleanPath === '/api/music' && httpMethod === 'GET') {
-      const rows = await sb('kv_store?key=like.track:*');
-      const items = rows
-        .map((r: any) => r.value)
-        .sort((a: any, b: any) => b.createdAt.localeCompare(a.createdAt));
-      return res.json({ items, tracks: items });
+    if (resource === 'chat') {
+        if (req.method === 'POST') {
+            if (!hasUpstash()) return res.status(200).json({ ok: false, configured: false });
+            const sessionId = cleanText(req.body?.sessionId, 80);
+            if (!sessionId) return res.status(400).json({ error: 'Session ID is required.' });
+            const rawMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
+            const messages: ChatTurn[] = rawMessages
+                .filter((m: unknown): m is { role?: unknown; content?: unknown } => Boolean(m && typeof m === 'object'))
+                .map((m) => ({
+                    role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
+                    content: cleanText(m.content, 1500),
+                }))
+                .filter((m) => Boolean(m.content))
+                .slice(-30);
+
+            if (!messages.length) return res.status(200).json({ ok: true });
+
+            const device = cleanDevice(req.body?.device);
+            const sessions = await getJson<ChatSessionRecord[]>(CHATS_KEY, []);
+            const existing = sessions.find((s) => s.id === sessionId);
+            const firstUserMessage = messages.find((m) => m.role === 'user')?.content || 'Chat started';
+            const now = new Date().toISOString();
+            const record: ChatSessionRecord = {
+                id: sessionId,
+                startedAt: existing?.startedAt || now,
+                updatedAt: now,
+                firstQuestion: existing?.firstQuestion || firstUserMessage.slice(0, 120),
+                device: device.deviceName !== 'Unknown Device' ? device : existing?.device || device,
+                messages,
+            };
+            const updated = [record, ...sessions.filter((s) => s.id !== sessionId)].slice(0, 120);
+            await setJson(CHATS_KEY, updated);
+            return res.status(200).json({ ok: true });
+        }
+
+        if (req.method === 'GET') {
+            if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
+            if (!hasUpstash()) return res.status(200).json({ sessions: [], configured: false });
+            const sessions = await getJson<ChatSessionRecord[]>(CHATS_KEY, []);
+            return res.status(200).json({ sessions, configured: true });
+        }
+
+        if (req.method === 'DELETE') {
+            if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
+            const id = cleanText(req.body?.id || req.query.id, 80);
+            if (!id) return res.status(400).json({ error: 'Session ID is required.' });
+            const sessions = await getJson<ChatSessionRecord[]>(CHATS_KEY, []);
+            const updated = sessions.filter((s) => s.id !== id);
+            await setJson(CHATS_KEY, updated);
+            return res.status(200).json({ ok: true, sessions: updated });
+        }
+
+        return res.status(405).json({ error: 'Method not allowed.' });
     }
 
-    if (cleanPath === '/api/music' && httpMethod === 'POST') {
-      checkAdmin(body.password);
-      const match = String(body.url || '').match(
-        /open\.spotify\.com\/(track|album|playlist)\/([a-zA-Z0-9]+)/
-      );
-      if (!match) throw new Error('Invalid Spotify link.');
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      await sb('kv_store', {
-        method: 'POST',
-        body: JSON.stringify({
-          key: `track:${id}`,
-          value: {
-            id,
-            title: String(body.title || 'Spotify Track').trim(),
-            kind: match.at(1),
-            spotifyId: match.at(2),
-            spotifyUrl: body.url,
-            createdAt: new Date().toISOString(),
-          },
-        }),
-      });
-      return res.json({ ok: true });
+    if (resource === 'visits') {
+        if (req.method === 'POST') {
+            if (!hasUpstash()) return res.status(503).json({ error: 'Visit storage is not configured yet.' });
+            const device = cleanDevice(req.body?.device);
+            const network = getNetworkDetails(req);
+            const browserLocation = cleanText(req.body?.browserLocation, 140);
+            const locationSource = browserLocation
+                ? 'Device location permission'
+                : network.locationLabel !== 'Approximate location unavailable'
+                ? 'Network / IP region'
+                : 'Unavailable';
+            const visits = await getJson<VisitStartRecord[]>(VISITS_KEY, []);
+            const visit: VisitStartRecord = {
+                id: `${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+                visitedAt: new Date().toISOString(),
+                ip: network.ip,
+                country: network.country,
+                city: network.city,
+                region: network.region,
+                locationLabel: browserLocation || network.locationLabel,
+                locationSource,
+                device,
+            };
+            const updated = [visit, ...(Array.isArray(visits) ? visits : [])].slice(0, 150);
+            await setJson(VISITS_KEY, updated);
+            return res.status(201).json({ ok: true, visit });
+        }
+
+        if (req.method === 'GET') {
+            if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
+            if (!hasUpstash()) return res.status(200).json({ visits: [], configured: false });
+            const visits = await getJson<VisitStartRecord[]>(VISITS_KEY, []);
+            return res.status(200).json({ visits: Array.isArray(visits) ? visits : [], configured: true });
+        }
+
+        if (req.method === 'DELETE') {
+            if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
+            const id = cleanText(req.body?.id || req.query.id, 80);
+            if (!id) return res.status(400).json({ error: 'Visit ID is required.' });
+            const visits = await getJson<VisitStartRecord[]>(VISITS_KEY, []);
+            const updated = (Array.isArray(visits) ? visits : []).filter((visit) => visit.id !== id);
+            await setJson(VISITS_KEY, updated);
+            return res.status(200).json({ ok: true, visits: updated });
+        }
+
+        return res.status(405).json({ error: 'Method not allowed.' });
     }
 
-    if (cleanPath.startsWith('/api/music/') && httpMethod === 'DELETE') {
-      checkAdmin(body.password);
-      const id = cleanPath.replace('/api/music/', '');
-      await sb(`kv_store?key=eq.track:${encodeURIComponent(id)}`, { method: 'DELETE' });
-      return res.json({ ok: true });
-    }
-
-    // 5. YouTube Movies
-    if (cleanPath === '/api/movies' && httpMethod === 'GET') {
-      const rows = await sb('kv_store?key=like.movie:*');
-      const items = rows
-        .map((r: any) => r.value)
-        .sort((a: any, b: any) => b.createdAt.localeCompare(a.createdAt));
-      return res.json({ items, movies: items });
-    }
-
-    if (cleanPath === '/api/movies' && httpMethod === 'POST') {
-      checkAdmin(body.password);
-      const match = String(body.url || '').match(
-        /(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/
-      );
-      if (!match) throw new Error('Invalid YouTube link.');
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      await sb('kv_store', {
-        method: 'POST',
-        body: JSON.stringify({
-          key: `movie:${id}`,
-          value: {
-            id,
-            title: String(body.title || 'YouTube Movie').trim(),
-            youtubeId: match.at(1),
-            youtubeUrl: body.url,
-            createdAt: new Date().toISOString(),
-          },
-        }),
-      });
-      return res.json({ ok: true });
-    }
-
-    if (cleanPath.startsWith('/api/movies/') && httpMethod === 'DELETE') {
-      checkAdmin(body.password);
-      const id = cleanPath.replace('/api/movies/', '');
-      await sb(`kv_store?key=eq.movie:${encodeURIComponent(id)}`, { method: 'DELETE' });
-      return res.json({ ok: true });
-    }
-
-    // 6. Admin Dashboard
-    if (cleanPath === '/api/admin' || cleanPath === '/api/admin-notes') {
-      checkAdmin(body.password);
-      const rows = await sb('kv_store');
-      const notes = rows
-        .filter((r: any) => r.key.startsWith('note:'))
-        .map((r: any) => r.value)
-        .sort((a: any, b: any) => b.createdAt.localeCompare(a.createdAt));
-      const sessions = rows
-        .filter((r: any) => r.key.startsWith('chat:'))
-        .map((r: any) => r.value)
-        .sort((a: any, b: any) => b.updatedAt.localeCompare(a.updatedAt));
-      const visits = rows
-        .filter((r: any) => r.key.startsWith('visit:'))
-        .map((r: any) => r.value)
-        .sort((a: any, b: any) => b.startedAt.localeCompare(a.startedAt));
-      const tracks = rows
-        .filter((r: any) => r.key.startsWith('track:'))
-        .map((r: any) => r.value)
-        .sort((a: any, b: any) => b.createdAt.localeCompare(a.createdAt));
-      const movies = rows
-        .filter((r: any) => r.key.startsWith('movie:'))
-        .map((r: any) => r.value)
-        .sort((a: any, b: any) => b.createdAt.localeCompare(a.createdAt));
-      return res.json({ notes, sessions, visits, tracks, movies });
-    }
-
-    return res.status(404).json({ error: `Route ${cleanPath} not found` });
-  } catch (err: any) {
-    console.error('BACKEND ERROR:', err.message);
-    return res.status(400).json({ error: err.message || 'Server error' });
-  }
+    return res.status(404).json({ error: 'Unknown resource.' });
 }
