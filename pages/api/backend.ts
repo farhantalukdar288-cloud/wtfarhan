@@ -1,6 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import crypto from 'crypto';
-import { getJson, setJson, hasStorage } from '../../lib/storage';
 
 export interface VisitorNote {
     id: string;
@@ -109,6 +108,52 @@ const DEFAULT_TRACKS: MusicTrack[] = [
         createdAt: '2026-04-01T00:03:00.000Z',
     },
 ];
+
+function getUpstashConfig() {
+    const url = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/+$/, '');
+    const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
+    return { url, token };
+}
+
+function hasStorage() {
+    const { url, token } = getUpstashConfig();
+    return Boolean(url && token);
+}
+
+async function getJson<T>(key: string, fallback: T): Promise<T> {
+    const { url, token } = getUpstashConfig();
+    if (!url || !token) return fallback;
+    try {
+        const res = await fetch(`${url}/get/${encodeURIComponent(key)}`, {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: 'no-store',
+        });
+        if (!res.ok) return fallback;
+        const data = await res.json();
+        if (typeof data?.result !== 'string' || !data.result) return fallback;
+        return JSON.parse(data.result) as T;
+    } catch {
+        return fallback;
+    }
+}
+
+async function setJson<T>(key: string, value: T): Promise<boolean> {
+    const { url, token } = getUpstashConfig();
+    if (!url || !token) return false;
+    try {
+        const res = await fetch(`${url}/set/${encodeURIComponent(key)}`, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(JSON.stringify(value)),
+        });
+        return res.ok;
+    } catch {
+        return false;
+    }
+}
 
 function cleanText(value: unknown, max: number) {
     return typeof value === 'string'
