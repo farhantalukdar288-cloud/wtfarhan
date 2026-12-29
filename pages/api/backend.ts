@@ -138,7 +138,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         let title = String(body.title || '').trim();
         if (!title) {
           try {
-            const oembedRes = await fetch(`https://spotify.com{encodeURIComponent(spotifyUrl)}`);
+            const oembedRes = await fetch(
+              'https://spotify.com' + encodeURIComponent(spotifyUrl)
+            );
             if (oembedRes.ok) {
               const oembed = await oembedRes.json();
               if (oembed.title) title = oembed.title;
@@ -153,7 +155,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           title,
           spotifyUrl,
           trackId,
-          embedUrl: `https://spotify.com{trackId}?utm_source=generator&theme=0`,
+          embedUrl: 'https://spotify.com' + trackId + '?utm_source=generator&theme=0',
           createdAt: new Date().toISOString(),
         };
         await kvSet(`track:${id}`, item);
@@ -188,7 +190,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           title: title || 'YouTube Video',
           youtubeUrl,
           videoId,
-          embedUrl: `https://youtube.com{videoId}`,
+          embedUrl: 'https://youtube.com' + videoId,
           audioOnly,
           createdAt: new Date().toISOString(),
         };
