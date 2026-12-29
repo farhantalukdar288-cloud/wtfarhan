@@ -23,6 +23,19 @@ type Movie = {
   createdAt: string;
 };
 
+type WallPost = {
+  id: string;
+  alias?: string;
+  name?: string;
+  tag?: string;
+  mood?: string;
+  message?: string;
+  text?: string;
+  hearts?: number;
+  likes?: number;
+  createdAt: string;
+};
+
 async function callBackend(httpMethod: string, path: string, body: any = {}) {
   const res = await fetch('/api/backend', {
     method: 'POST',
@@ -43,6 +56,7 @@ export default function AdminNotes() {
   const [message, setMessage] = useState('');
 
   const [notes, setNotes] = useState<Note[]>([]);
+  const [wallPosts, setWallPosts] = useState<WallPost[]>([]);
   const [music, setMusic] = useState<Music[]>([]);
   const [movies, setMovies] = useState<Movie[]>([]);
 
@@ -55,13 +69,15 @@ export default function AdminNotes() {
     setMessage('');
 
     try {
-      const [adminData, musicData, movieData] = await Promise.all([
+      const [adminData, wallData, musicData, movieData] = await Promise.all([
         callBackend('POST', '/api/admin', { password: pass }),
+        callBackend('GET', '/api/wall'),
         callBackend('GET', '/api/music'),
         callBackend('GET', '/api/movies'),
       ]);
 
       setNotes(adminData.notes || []);
+      setWallPosts(wallData.items || wallData.posts || wallData.wall || []);
       setMusic(musicData.items || musicData.tracks || []);
       setMovies(movieData.items || movieData.movies || []);
       setLoggedIn(true);
@@ -88,6 +104,7 @@ export default function AdminNotes() {
     setLoggedIn(false);
     setPassword('');
     setNotes([]);
+    setWallPosts([]);
     setMusic([]);
     setMovies([]);
     setMessage('');
@@ -167,6 +184,18 @@ export default function AdminNotes() {
     }
   }
 
+  async function deleteWallPost(id: string) {
+    if (!confirm('Delete this secret wall post?')) return;
+
+    try {
+      await callBackend('DELETE', `/api/wall/${id}`, { password });
+      setWallPosts(wallPosts.filter((item) => item.id !== id));
+      setMessage('Secret wall post deleted.');
+    } catch (err: any) {
+      setMessage(err?.message || 'Could not delete secret wall post.');
+    }
+  }
+
   return (
     <>
       <Head>
@@ -205,7 +234,7 @@ export default function AdminNotes() {
             <>
               <div className="admin-head">
                 <span>
-                  {notes.length} notes · {music.length} songs · {movies.length} videos
+                  {notes.length} notes · {wallPosts.length} wall posts · {music.length} songs · {movies.length} videos
                 </span>
 
                 <button className="clear-chat" onClick={signOut}>
@@ -223,7 +252,7 @@ export default function AdminNotes() {
                     <input
                       value={spotifyUrl}
                       onChange={(e) => setSpotifyUrl(e.target.value)}
-                      placeholder="https://open.spotify.com/track/..."
+                      placeholder="https://spotify.com..."
                     />
                   </label>
 
@@ -269,7 +298,7 @@ export default function AdminNotes() {
                     <input
                       value={youtubeUrl}
                       onChange={(e) => setYoutubeUrl(e.target.value)}
-                      placeholder="https://youtu.be/..."
+                      placeholder="https://youtu.be..."
                     />
                   </label>
 
@@ -292,6 +321,35 @@ export default function AdminNotes() {
                         Remove
                       </button>
                     </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="admin-notes-section">
+                <div className="music-admin-kicker">SECRET WALL</div>
+
+                <div className="admin-list">
+                  {wallPosts.map((item) => (
+                    <article className="admin-note" key={item.id}>
+                      <div>
+                        <strong>
+                          {item.alias || item.name || 'Anonymous'}
+                          {(item.tag || item.mood) ? ` · ${item.tag || item.mood}` : ''}
+                        </strong>
+                        <time>
+                          {new Date(item.createdAt).toLocaleString()} · ♥ {item.hearts ?? item.likes ?? 0}
+                        </time>
+                      </div>
+
+                      <p>{item.message || item.text}</p>
+
+                      <button
+                        className="delete-note"
+                        onClick={() => deleteWallPost(item.id)}
+                      >
+                        Delete
+                      </button>
+                    </article>
                   ))}
                 </div>
               </section>
