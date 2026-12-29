@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import crypto from 'crypto';
-import { getJson, setJson, hasUpstash } from '../../lib/upstash';
+import { getJson, setJson, hasStorage } from '../../lib/storage';
 
 export interface VisitorNote {
     id: string;
@@ -217,7 +217,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (resource === 'notes') {
         if (req.method === 'POST') {
-            if (!hasUpstash()) return res.status(503).json({ error: 'Notes storage is not configured yet.' });
+            if (!hasStorage()) return res.status(503).json({ error: 'Notes storage is not configured yet.' });
             const name = cleanText(req.body?.name, 50) || 'Anonymous';
             const message = cleanText(req.body?.message, 700);
             if (!message) return res.status(400).json({ error: 'Please write a short note first.' });
@@ -235,7 +235,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
         if (req.method === 'GET') {
             if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
-            if (!hasUpstash()) return res.status(200).json({ notes: [], configured: false });
+            if (!hasStorage()) return res.status(200).json({ notes: [], configured: false });
             const notes = await getJson<VisitorNote[]>(NOTES_KEY, []);
             return res.status(200).json({ notes, configured: true });
         }
@@ -255,13 +255,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (resource === 'wall') {
         if (req.method === 'GET') {
-            if (!hasUpstash()) return res.status(200).json({ posts: [], configured: false });
+            if (!hasStorage()) return res.status(200).json({ posts: [], configured: false });
             const posts = await getJson<WallPost[]>(WALL_KEY, []);
-            return res.status(200).json({ posts, configured: true });
+            return res.status(200).json({ posts: Array.isArray(posts) ? posts : [], configured: true });
         }
 
         if (req.method === 'POST') {
-            if (!hasUpstash()) return res.status(503).json({ error: 'Wall storage is not configured yet.' });
+            if (!hasStorage()) return res.status(503).json({ error: 'Wall storage is not configured yet.' });
             const alias = cleanText(req.body?.alias, 36) || 'Anonymous';
             const allowedTags = ['Confession', '3AM Thought', 'Random Fact', 'For Farhan'];
             const rawTag = cleanText(req.body?.tag, 24);
@@ -278,17 +278,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
                 likes: 0,
                 createdAt: new Date().toISOString(),
             };
-            const updated = [post, ...existing].slice(0, 150);
+            const updated = [post, ...(Array.isArray(existing) ? existing : [])].slice(0, 150);
             await setJson(WALL_KEY, updated);
             return res.status(201).json({ ok: true, post, posts: updated });
         }
 
         if (req.method === 'PATCH') {
-            if (!hasUpstash()) return res.status(503).json({ error: 'Wall storage is not configured yet.' });
+            if (!hasStorage()) return res.status(503).json({ error: 'Wall storage is not configured yet.' });
             const id = cleanText(req.body?.id, 80);
             if (!id) return res.status(400).json({ error: 'Post ID is required.' });
             const existing = await getJson<WallPost[]>(WALL_KEY, []);
-            const updated = existing.map((p) =>
+            const updated = (Array.isArray(existing) ? existing : []).map((p) =>
                 p.id === id ? { ...p, likes: Math.min(9999, (p.likes || 0) + 1) } : p
             );
             await setJson(WALL_KEY, updated);
@@ -300,7 +300,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             const id = cleanText(req.body?.id || req.query.id, 80);
             if (!id) return res.status(400).json({ error: 'Post ID is required.' });
             const existing = await getJson<WallPost[]>(WALL_KEY, []);
-            const updated = existing.filter((p) => p.id !== id);
+            const updated = (Array.isArray(existing) ? existing : []).filter((p) => p.id !== id);
             await setJson(WALL_KEY, updated);
             return res.status(200).json({ ok: true, posts: updated });
         }
@@ -310,7 +310,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (resource === 'music') {
         if (req.method === 'GET') {
-            if (!hasUpstash()) return res.status(200).json({ tracks: DEFAULT_TRACKS, configured: false });
+            if (!hasStorage()) return res.status(200).json({ tracks: DEFAULT_TRACKS, configured: false });
             const stored = await getJson<MusicTrack[] | null>(MUSIC_KEY, null);
             const tracks = Array.isArray(stored) ? stored : DEFAULT_TRACKS;
             return res.status(200).json({ tracks, configured: true });
@@ -318,7 +318,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
         if (req.method === 'POST') {
             if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
-            if (!hasUpstash()) return res.status(503).json({ error: 'Music storage is not configured yet.' });
+            if (!hasStorage()) return res.status(503).json({ error: 'Music storage is not configured yet.' });
             const title = cleanText(req.body?.title, 90);
             const subtitle = cleanText(req.body?.subtitle, 90) || 'Spotify pick';
             const url = cleanText(req.body?.url, 400);
@@ -355,14 +355,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (resource === 'movies') {
         if (req.method === 'GET') {
-            if (!hasUpstash()) return res.status(200).json({ movies: [], configured: false });
+            if (!hasStorage()) return res.status(200).json({ movies: [], configured: false });
             const movies = await getJson<MovieItem[]>(MOVIES_KEY, []);
             return res.status(200).json({ movies: Array.isArray(movies) ? movies : [], configured: true });
         }
 
         if (req.method === 'POST') {
             if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
-            if (!hasUpstash()) return res.status(503).json({ error: 'Movies storage is not configured yet.' });
+            if (!hasStorage()) return res.status(503).json({ error: 'Movies storage is not configured yet.' });
             const title = cleanText(req.body?.title, 100);
             const subtitle = cleanText(req.body?.subtitle, 90) || 'Movie pick';
             const url = cleanText(req.body?.url, 400);
@@ -397,7 +397,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (resource === 'chat') {
         if (req.method === 'POST') {
-            if (!hasUpstash()) return res.status(200).json({ ok: false, configured: false });
+            if (!hasStorage()) return res.status(200).json({ ok: false, configured: false });
             const sessionId = cleanText(req.body?.sessionId, 80);
             if (!sessionId) return res.status(400).json({ error: 'Session ID is required.' });
             const rawMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
@@ -432,7 +432,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
         if (req.method === 'GET') {
             if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
-            if (!hasUpstash()) return res.status(200).json({ sessions: [], configured: false });
+            if (!hasStorage()) return res.status(200).json({ sessions: [], configured: false });
             const sessions = await getJson<ChatSessionRecord[]>(CHATS_KEY, []);
             return res.status(200).json({ sessions, configured: true });
         }
@@ -452,7 +452,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (resource === 'visits') {
         if (req.method === 'POST') {
-            if (!hasUpstash()) return res.status(503).json({ error: 'Visit storage is not configured yet.' });
+            if (!hasStorage()) return res.status(503).json({ error: 'Visit storage is not configured yet.' });
             const device = cleanDevice(req.body?.device);
             const network = getNetworkDetails(req);
             const browserLocation = cleanText(req.body?.browserLocation, 140);
@@ -480,7 +480,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
         if (req.method === 'GET') {
             if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized.' });
-            if (!hasUpstash()) return res.status(200).json({ visits: [], configured: false });
+            if (!hasStorage()) return res.status(200).json({ visits: [], configured: false });
             const visits = await getJson<VisitStartRecord[]>(VISITS_KEY, []);
             return res.status(200).json({ visits: Array.isArray(visits) ? visits : [], configured: true });
         }
