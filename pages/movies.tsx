@@ -143,7 +143,7 @@ export default function MoviesPage() {
                       {isPlayingAudio && (
                         <iframe
                           key={`${current.id}-audio`}
-                          src={`https://youtube.com{current.videoId}?autoplay=1&playsinline=1`}
+                          src={'https://youtube.com' + current.videoId + '?autoplay=1&playsinline=1'}
                           title={current.title}
                           allow="autoplay; encrypted-media"
                           style={{
@@ -161,7 +161,7 @@ export default function MoviesPage() {
                     <div className="video-frame">
                       <iframe
                         key={current.id}
-                        src={`https://youtube.com{current.videoId}?rel=0`}
+                        src={'https://youtube.com' + current.videoId + '?rel=0'}
                         title={current.title}
                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                         allowFullScreen
