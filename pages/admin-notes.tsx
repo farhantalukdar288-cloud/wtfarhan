@@ -20,6 +20,7 @@ type Movie = {
   id: string;
   title: string;
   youtubeUrl: string;
+  audioOnly?: boolean;
   createdAt: string;
 };
 
@@ -63,6 +64,7 @@ export default function AdminNotes() {
   const [spotifyUrl, setSpotifyUrl] = useState('');
   const [movieTitle, setMovieTitle] = useState('');
   const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [audioOnly, setAudioOnly] = useState(false);
 
   async function loadData(pass = password) {
     setLoading(true);
@@ -149,11 +151,13 @@ export default function AdminNotes() {
         password,
         url: youtubeUrl.trim(),
         title: movieTitle.trim(),
+        audioOnly,
       });
 
       setYoutubeUrl('');
       setMovieTitle('');
-      setMessage('Video added successfully.');
+      setAudioOnly(false);
+      setMessage(audioOnly ? 'Audio sound added successfully.' : 'Video added successfully.');
       await loadData();
     } catch (err: any) {
       setMessage(err?.message || 'Could not add video.');
@@ -161,14 +165,14 @@ export default function AdminNotes() {
   }
 
   async function deleteMovie(id: string) {
-    if (!confirm('Remove this video?')) return;
+    if (!confirm('Remove this item?')) return;
 
     try {
       await callBackend('DELETE', `/api/movies/${id}`, { password });
       setMovies(movies.filter((item) => item.id !== id));
-      setMessage('Video removed.');
+      setMessage('Item removed.');
     } catch (err: any) {
-      setMessage(err?.message || 'Could not remove video.');
+      setMessage(err?.message || 'Could not remove item.');
     }
   }
 
@@ -302,8 +306,18 @@ export default function AdminNotes() {
                     />
                   </label>
 
+                  <label style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={audioOnly}
+                      onChange={(e) => setAudioOnly(e.target.checked)}
+                      style={{ width: 'auto', margin: 0 }}
+                    />
+                    <span>AUDIO ONLY (HIDE VIDEO, PLAY SOUND ONLY)</span>
+                  </label>
+
                   <button className="primary" type="submit">
-                    Add video →
+                    {audioOnly ? 'Add sound →' : 'Add video →'}
                   </button>
                 </form>
 
@@ -311,7 +325,9 @@ export default function AdminNotes() {
                   {movies.map((item) => (
                     <div className="music-admin-row" key={item.id}>
                       <div>
-                        <strong>{item.title}</strong>
+                        <strong>
+                          {item.title} {item.audioOnly ? '(Audio Only)' : ''}
+                        </strong>
                         <small>{item.youtubeUrl}</small>
                       </div>
                       <button
