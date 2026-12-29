@@ -14,17 +14,21 @@ async function callGeminiWithFallback(contents: Array<{ role: 'user' | 'model'; 
 
   for (const model of MODELS) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const aiRes = await fetch(
-        `https://googleapis.com{model}:generateContent`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': GEMINI_KEY,
-          },
-          body: JSON.stringify({ contents }),
-        }
-      );
+      const endpoint =
+        'https://' +
+        'googleapis.com' +
+        '/v1beta/models/' +
+        model +
+        ':generateContent';
+
+      const aiRes = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': GEMINI_KEY,
+        },
+        body: JSON.stringify({ contents }),
+      });
 
       const aiData = await aiRes.json();
       if (aiRes.ok) {
