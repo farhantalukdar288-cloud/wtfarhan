@@ -37,6 +37,7 @@ export default function Home() {
                     <article className="snow-card"><MagnetCard><span className="num">05</span><h2>A Note From Me</h2><p>A small, honest note about why I made this little corner of the internet.</p><Link href="/note">Read my note →</Link></MagnetCard></article>
                     <article className="snow-card"><MagnetCard><span className="num">06</span><h2>Interest & More</h2><p>A closer look at the things I keep coming back to — beyond the usual profile.</p><CheekyLink href="/interests" label="Open the space" /></MagnetCard></article>
                     <article className="snow-card"><MagnetCard><span className="num">07</span><h2>Check It Out</h2><p>Step into a quiet winter frame shaped out of drifting snow.</p><Link href="/check-it-out">Step inside →</Link></MagnetCard></article>
+                    <article className="snow-card"><MagnetCard><span className="num">08</span><h2>Vibe Scanner</h2><p>Hold your thumb to reveal what your energy is really saying.</p><Link href="/scanner">Scan now →</Link></MagnetCard></article>
                 </section>
                 <footer><span>© 2026 FARHAN</span><span>Made for my world.</span></footer>
             </main>
