@@ -13,8 +13,20 @@ interface WallPost {
 }
 
 const VIBE_TAGS = ['Confession', '3AM Thought', 'Random Fact', 'For Farhan'];
-const ADMIN_TOKEN_KEY = 'farhan_admin_token_v1';
 const LIKED_STORAGE_KEY = 'wtfarhan_wall_liked_v1';
+
+async function callWallApi(httpMethod: string, path: string, body: Record<string, unknown> = {}) {
+  const res = await fetch('/api/backend', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ httpMethod, path, body }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Request failed');
+  }
+  return data;
+}
 
 export default function SecretWallPage() {
   const [posts, setPosts] = useState<WallPost[]>([]);
@@ -25,20 +37,25 @@ export default function SecretWallPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [likedIds, setLikedIds] = useState<string[]>([]);
-  const [adminToken, setAdminToken] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
 
   useEffect(() => {
     try {
-      const savedToken = window.localStorage.getItem(ADMIN_TOKEN_KEY) || '';
-      setAdminToken(savedToken);
+      // Check common localStorage keys used by admin-notes page
+      const savedPass =
+        window.localStorage.getItem('farhan_admin_password') ||
+        window.localStorage.getItem('admin_password') ||
+        window.sessionStorage.getItem('farhan_admin_password') ||
+        '';
+      setAdminPassword(savedPass);
+
       const savedLikes = JSON.parse(window.localStorage.getItem(LIKED_STORAGE_KEY) || '[]');
       if (Array.isArray(savedLikes)) setLikedIds(savedLikes);
     } catch {
       // Ignore storage errors
     }
 
-    fetch('/api/backend?resource=wall')
-      .then((res) => res.json())
+    callWallApi('GET', '/api/wall')
       .then((data) => {
         if (Array.isArray(data.posts)) {
           setPosts(data.posts);
@@ -56,24 +73,17 @@ export default function SecretWallPage() {
     setSubmitting(true);
     setError('');
     try {
-      const res = await fetch('/api/backend?resource=wall', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          alias: alias.trim() || 'Anonymous',
-          tag,
-          message: trimmed,
-        }),
+      const data = await callWallApi('POST', '/api/wall', {
+        alias: alias.trim() || 'Anonymous',
+        tag,
+        message: trimmed,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || 'Could not post right now.');
-      } else {
-        if (Array.isArray(data.posts)) setPosts(data.posts);
-        setMessage('');
+      if (Array.isArray(data.posts)) {
+        setPosts(data.posts);
       }
-    } catch {
-      setError('Network error. Try again.');
+      setMessage('');
+    } catch (err: any) {
+      setError(err?.message || 'Could not post right now.');
     } finally {
       setSubmitting(false);
     }
@@ -90,19 +100,13 @@ export default function SecretWallPage() {
       // Ignore
     }
 
-    // Optimistic UI update
     setPosts((prev) =>
       prev.map((p) => (p.id === id ? { ...p, likes: (p.likes || 0) + 1 } : p))
     );
 
     try {
-      const res = await fetch('/api/backend?resource=wall', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id }),
-      });
-      const data = await res.json();
-      if (res.ok && Array.isArray(data.posts)) {
+      const data = await callWallApi('PATCH', '/api/wall', { id });
+      if (Array.isArray(data.posts)) {
         setPosts(data.posts);
       }
     } catch {
@@ -111,22 +115,13 @@ export default function SecretWallPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!adminToken) return;
+    const pass = adminPassword || window.prompt('Enter admin password to delete:') || '';
+    if (!pass) return;
     try {
-      const res = await fetch('/api/backend?resource=wall', {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminToken}`,
-        },
-        body: JSON.stringify({ id }),
-      });
-      const data = await res.json();
-      if (res.ok && Array.isArray(data.posts)) {
-        setPosts(data.posts);
-      }
-    } catch {
-      // Ignore
+      await callWallApi('DELETE', `/api/wall/${id}`, { password: pass });
+      setPosts((prev) => prev.filter((p) => p.id !== id));
+    } catch (err: any) {
+      alert(err?.message || 'Wrong password');
     }
   };
 
@@ -184,7 +179,6 @@ export default function SecretWallPage() {
             Drop an anonymous note, confession, or 3AM thought. Everyone who visits after you will see it here.
           </p>
 
-          {/* Write a Note Box */}
           <form
             onSubmit={handlePost}
             style={{
@@ -197,7 +191,6 @@ export default function SecretWallPage() {
               marginBottom: '36px',
             }}
           >
-            {/* Mood / Vibe Tag Selector */}
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               {VIBE_TAGS.map((item) => {
                 const active = tag === item;
@@ -288,7 +281,6 @@ export default function SecretWallPage() {
             )}
           </form>
 
-          {/* Wall Feed */}
           {loading ? (
             <p style={{ color: '#9c9ea9', textAlign: 'center', padding: '32px 0', fontSize: '14px' }}>
               Loading wall...
@@ -409,26 +401,25 @@ export default function SecretWallPage() {
                           {post.likes || 0}
                         </button>
 
-                        {adminToken && (
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(post.id)}
-                            aria-label="Delete post"
-                            style={{
-                              display: 'grid',
-                              placeItems: 'center',
-                              width: '30px',
-                              height: '30px',
-                              borderRadius: '999px',
-                              border: '1px solid #3a2328',
-                              background: 'rgba(248, 113, 113, 0.08)',
-                              color: '#f87171',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(post.id)}
+                          aria-label="Delete post (Admin)"
+                          title="Admin Delete"
+                          style={{
+                            display: 'grid',
+                            placeItems: 'center',
+                            width: '30px',
+                            height: '30px',
+                            borderRadius: '999px',
+                            border: '1px solid #2c2e3c',
+                            background: '#0e0f14',
+                            color: '#6f717f',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <Trash2 size={13} />
+                        </button>
                       </div>
                     </div>
                   </article>
