@@ -269,7 +269,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.json({ ok: true });
     }
 
-    // 5. YouTube Movies
+    // 5. YouTube Movies & Audio Files
     if (cleanPath === '/api/movies' && httpMethod === 'GET') {
       const rows = await sb('kv_store?key=like.movie:*');
       const items = rows
@@ -280,10 +280,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (cleanPath === '/api/movies' && httpMethod === 'POST') {
       checkAdmin(body.password);
-      const match = String(body.url || '').match(
+      const rawUrl = String(body.url || '').trim();
+      const isDirectAudio = /\.(mp3|m4a|wav|ogg)(\?.*)?$/i.test(rawUrl) || rawUrl.startsWith('/');
+      const match = rawUrl.match(
         /(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/
       );
-      if (!match) throw new Error('Invalid YouTube link.');
+      if (!isDirectAudio && !match) throw new Error('Invalid YouTube or Audio link.');
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       await sb('kv_store', {
         method: 'POST',
@@ -291,10 +293,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           key: `movie:${id}`,
           value: {
             id,
-            title: String(body.title || 'YouTube Movie').trim(),
-            youtubeId: match.at(1),
-            youtubeUrl: body.url,
-            audioOnly: Boolean(body.audioOnly),
+            title: String(body.title || (isDirectAudio ? 'Audio Clip' : 'YouTube Movie')).trim(),
+            youtubeId: match ? match.at(1) : '',
+            youtubeUrl: rawUrl,
+            audioOnly: isDirectAudio ? true : Boolean(body.audioOnly),
+            isDirectAudio,
             createdAt: new Date().toISOString(),
           },
         }),
