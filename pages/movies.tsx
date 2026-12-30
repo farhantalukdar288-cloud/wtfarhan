@@ -1,7 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { ArrowLeft, Clapperboard, ExternalLink, Play, Volume2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '@appdeploy/client';
 import AudioBeatSync from '../components/components/AudioBeatSync';
 
@@ -14,12 +14,20 @@ type Movie = {
     createdAt: string;
 };
 
+declare global {
+    interface Window {
+        YT: any;
+        onYouTubeIframeAPIReady: () => void;
+    }
+}
+
 export default function Movies() {
     const [movies, setMovies] = useState<Movie[]>([]);
     const [selected, setSelected] = useState<Movie | null>(null);
     const [isPlayingAudio, setIsPlayingAudio] = useState(false);
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState('');
+    const playerRef = useRef<any>(null);
 
     useEffect(() => {
         api.get('/api/movies')
@@ -33,9 +41,78 @@ export default function Movies() {
             .finally(() => setLoading(false));
     }, []);
 
+    useEffect(() => {
+        if (!selected?.audioOnly) {
+            setIsPlayingAudio(false);
+            if (playerRef.current) {
+                try { playerRef.current.destroy(); } catch {}
+                playerRef.current = null;
+            }
+            return;
+        }
+
+        let cancelled = false;
+
+        function initPlayer() {
+            if (cancelled || !window.YT || !window.YT.Player) return;
+            if (playerRef.current) {
+                try { playerRef.current.destroy(); } catch {}
+                playerRef.current = null;
+            }
+            playerRef.current = new window.YT.Player('yt-audio-player', {
+                height: '200',
+                width: '200',
+                videoId: selected?.youtubeId,
+                playerVars: {
+                    playsinline: 1,
+                    loop: 1,
+                    playlist: selected?.youtubeId,
+                    rel: 0,
+                },
+                events: {
+                    onStateChange: (event: any) => {
+                        if (event.data === 1) setIsPlayingAudio(true);
+                        if (event.data === 2 || event.data === 0) setIsPlayingAudio(false);
+                    },
+                },
+            });
+        }
+
+        if (window.YT && window.YT.Player) {
+            initPlayer();
+        } else {
+            const existing = document.getElementById('yt-iframe-api');
+            if (!existing) {
+                const tag = document.createElement('script');
+                tag.id = 'yt-iframe-api';
+                tag.src = 'https://' + ['www', 'youtube', 'com'].join('.') + '/iframe_api';
+                document.body.appendChild(tag);
+            }
+            window.onYouTubeIframeAPIReady = () => initPlayer();
+        }
+
+        return () => {
+            cancelled = true;
+        };
+    }, [selected]);
+
     function handleSelect(movie: Movie) {
         setSelected(movie);
         setIsPlayingAudio(false);
+    }
+
+    function toggleAudio() {
+        const player = playerRef.current;
+        if (!player) return;
+        if (isPlayingAudio) {
+            player.pauseVideo();
+            setIsPlayingAudio(false);
+        } else {
+            player.unMute();
+            player.setVolume(100);
+            player.playVideo();
+            setIsPlayingAudio(true);
+        }
     }
 
     const ytHost = ['www', 'youtube', 'com'].join('.');
@@ -82,50 +159,16 @@ export default function Movies() {
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                         <Volume2 size={20} color="#b7e578" />
                                         <div>
-                                            <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>{isPlayingAudio ? 'Sound ready · Tap again to stop' : 'Tap Play Sound'}</div>
+                                            <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>{isPlayingAudio ? 'Sound playing…' : 'Tap Play Sound'}</div>
                                             <div style={{ fontSize: '0.8rem', opacity: 0.7 }}>Video hidden · Audio mode</div>
                                         </div>
                                     </div>
-                                    <div style={{ position: 'relative', display: 'inline-block', overflow: 'hidden', borderRadius: '999px' }} onClick={() => setIsPlayingAudio(true)}>
-                                        <button type="button" className="primary" onClick={() => setIsPlayingAudio(prev => !prev)}>
-                                            {isPlayingAudio ? 'Stop' : 'Play Sound'}
-                                        </button>
-                                        {!isPlayingAudio && (
-                                            <iframe
-                                                key={`${selected.id}-audio-tap`}
-                                                title={selected.title}
-                                                src={`https://${ytHost}/embed/${selected.youtubeId}?playsinline=1&rel=0`}
-                                                allow="autoplay; encrypted-media"
-                                                style={{
-                                                    position: 'absolute',
-                                                    inset: 0,
-                                                    width: '100%',
-                                                    height: '100%',
-                                                    border: 0,
-                                                    opacity: 0.01,
-                                                    cursor: 'pointer',
-                                                }}
-                                            />
-                                        )}
+                                    <button type="button" className="primary" onClick={toggleAudio}>
+                                        {isPlayingAudio ? 'Pause' : 'Play Sound'}
+                                    </button>
+                                    <div style={{ position: 'fixed', bottom: 0, right: 0, width: '200px', height: '200px', opacity: 0.001, pointerEvents: 'none', zIndex: -1 }}>
+                                        <div id="yt-audio-player" />
                                     </div>
-                                    {isPlayingAudio && (
-                                        <iframe
-                                            key={`${selected.id}-audio-active`}
-                                            title={selected.title}
-                                            src={`https://${ytHost}/embed/${selected.youtubeId}?autoplay=1&playsinline=1&loop=1&playlist=${selected.youtubeId}`}
-                                            allow="autoplay; encrypted-media"
-                                            style={{
-                                                position: 'fixed',
-                                                bottom: 0,
-                                                right: 0,
-                                                width: '200px',
-                                                height: '200px',
-                                                border: 0,
-                                                opacity: 0.01,
-                                                pointerEvents: 'none',
-                                            }}
-                                        />
-                                    )}
                                 </div>
                             ) : selected && (
                                 <div className="movie-embed-wrap">
