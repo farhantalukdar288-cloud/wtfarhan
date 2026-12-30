@@ -35,7 +35,7 @@ export default function Movies() {
 
     function handleSelect(movie: Movie) {
         setSelected(movie);
-        setIsPlayingAudio(Boolean(movie.audioOnly));
+        setIsPlayingAudio(false);
     }
 
     const ytHost = ['www', 'youtube', 'com'].join('.');
@@ -82,20 +82,48 @@ export default function Movies() {
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                         <Volume2 size={20} color="#b7e578" />
                                         <div>
-                                            <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>{isPlayingAudio ? 'Sound playing…' : 'Sound paused'}</div>
-                                            <div style={{ fontSize: '0.8rem', opacity: 0.7 }}>Video hidden · Tap to {isPlayingAudio ? 'pause' : 'listen'}</div>
+                                            <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>{isPlayingAudio ? 'Sound ready · Tap again to stop' : 'Tap Play Sound'}</div>
+                                            <div style={{ fontSize: '0.8rem', opacity: 0.7 }}>Video hidden · Audio mode</div>
                                         </div>
                                     </div>
-                                    <button type="button" className="primary" onClick={() => setIsPlayingAudio(prev => !prev)}>
-                                        {isPlayingAudio ? 'Pause' : 'Play Sound'}
-                                    </button>
+                                    <div style={{ position: 'relative', display: 'inline-block', overflow: 'hidden', borderRadius: '999px' }} onClick={() => setIsPlayingAudio(true)}>
+                                        <button type="button" className="primary" onClick={() => setIsPlayingAudio(prev => !prev)}>
+                                            {isPlayingAudio ? 'Stop' : 'Play Sound'}
+                                        </button>
+                                        {!isPlayingAudio && (
+                                            <iframe
+                                                key={`${selected.id}-audio-tap`}
+                                                title={selected.title}
+                                                src={`https://${ytHost}/embed/${selected.youtubeId}?playsinline=1&rel=0`}
+                                                allow="autoplay; encrypted-media"
+                                                style={{
+                                                    position: 'absolute',
+                                                    inset: 0,
+                                                    width: '100%',
+                                                    height: '100%',
+                                                    border: 0,
+                                                    opacity: 0.01,
+                                                    cursor: 'pointer',
+                                                }}
+                                            />
+                                        )}
+                                    </div>
                                     {isPlayingAudio && (
                                         <iframe
-                                            key={`${selected.id}-audio`}
+                                            key={`${selected.id}-audio-active`}
                                             title={selected.title}
-                                            src={`https://${ytHost}/embed/${selected.youtubeId}?autoplay=1&playsinline=1`}
+                                            src={`https://${ytHost}/embed/${selected.youtubeId}?autoplay=1&playsinline=1&loop=1&playlist=${selected.youtubeId}`}
                                             allow="autoplay; encrypted-media"
-                                            style={{ position: 'absolute', width: 0, height: 0, border: 0, opacity: 0, pointerEvents: 'none' }}
+                                            style={{
+                                                position: 'fixed',
+                                                bottom: 0,
+                                                right: 0,
+                                                width: '200px',
+                                                height: '200px',
+                                                border: 0,
+                                                opacity: 0.01,
+                                                pointerEvents: 'none',
+                                            }}
                                         />
                                     )}
                                 </div>
