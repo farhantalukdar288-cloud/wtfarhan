@@ -38,6 +38,8 @@ export default function Movies() {
         setIsPlayingAudio(Boolean(movie.audioOnly));
     }
 
+    const ytHost = ['www', 'youtube', 'com'].join('.');
+
     return (
         <>
             <Head>
@@ -91,7 +93,7 @@ export default function Movies() {
                                         <iframe
                                             key={`${selected.id}-audio`}
                                             title={selected.title}
-                                            src={'https://' + 'youtube-nocookie.com' + '/embed/' + selected.youtubeId + '?autoplay=1&playsinline=1'}
+                                            src={`https://${ytHost}/embed/${selected.youtubeId}?autoplay=1&playsinline=1`}
                                             allow="autoplay; encrypted-media"
                                             style={{ position: 'absolute', width: 0, height: 0, border: 0, opacity: 0, pointerEvents: 'none' }}
                                         />
@@ -102,7 +104,7 @@ export default function Movies() {
                                     <iframe
                                         className="movie-embed"
                                         title={selected.title}
-                                        src={'https://' + 'youtube-nocookie.com' + '/embed/' + selected.youtubeId}
+                                        src={`https://${ytHost}/embed/${selected.youtubeId}`}
                                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                                         referrerPolicy="strict-origin-when-cross-origin"
                                         allowFullScreen
