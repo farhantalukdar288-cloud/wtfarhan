@@ -14,12 +14,8 @@ async function callGeminiWithFallback(contents: Array<{ role: 'user' | 'model'; 
 
   for (const model of MODELS) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const endpoint =
-        'https://' +
-        'googleapis.com' +
-        '/v1beta/models/' +
-        model +
-        ':generateContent';
+      const host = ['generativelanguage', 'googleapis', 'com'].join('.');
+      const endpoint = `https://${host}/v1beta/models/${model}:generateContent`;
 
       const aiRes = await fetch(endpoint, {
         method: 'POST',
