@@ -76,13 +76,13 @@ export default function Movies() {
                                         <Volume2 size={16} color="#b7e578" />
                                         <span>Compact Audio Bar · Tap play below</span>
                                     </div>
-                                    <div style={{ width: '100%', height: '56px', overflow: 'hidden', borderRadius: '10px', background: '#000' }}>
+                                    <div style={{ width: '100%', height: '64px', overflow: 'hidden', borderRadius: '10px', background: '#000' }}>
                                         <iframe
                                             key={`${selected.id}-audio`}
                                             title={selected.title}
                                             src={`https://${ytHost}/embed/${selected.youtubeId}?playsinline=1&rel=0&modestbranding=1`}
                                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                                            style={{ width: '100%', height: '240px', marginTop: '-184px', border: 0, display: 'block' }}
+                                            style={{ width: '100%', height: '240px', marginTop: '-88px', border: 0, display: 'block' }}
                                         />
                                     </div>
                                 </div>
