@@ -1,7 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { ArrowLeft, Clapperboard, ExternalLink, Play, Volume2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '@appdeploy/client';
 import AudioBeatSync from '../components/components/AudioBeatSync';
 
@@ -11,14 +11,17 @@ type Movie = {
     youtubeId: string;
     youtubeUrl: string;
     audioOnly?: boolean;
+    isDirectAudio?: boolean;
     createdAt: string;
 };
 
 export default function Movies() {
     const [movies, setMovies] = useState<Movie[]>([]);
     const [selected, setSelected] = useState<Movie | null>(null);
+    const [isPlayingAudio, setIsPlayingAudio] = useState(false);
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState('');
+    const audioRef = useRef<HTMLAudioElement | null>(null);
 
     useEffect(() => {
         api.get('/api/movies')
@@ -26,10 +29,31 @@ export default function Movies() {
                 const items = (response.data.items || []) as Movie[];
                 setMovies(items);
                 setSelected(items[0] || null);
+                setIsPlayingAudio(false);
             })
             .catch(() => setErrorMsg('Could not load On Repeat right now.'))
             .finally(() => setLoading(false));
     }, []);
+
+    function handleSelect(movie: Movie) {
+        if (audioRef.current) {
+            audioRef.current.pause();
+            audioRef.current.currentTime = 0;
+        }
+        setSelected(movie);
+        setIsPlayingAudio(false);
+    }
+
+    function toggleAudio() {
+        const el = audioRef.current;
+        if (!el) return;
+        if (isPlayingAudio) {
+            el.pause();
+            setIsPlayingAudio(false);
+        } else {
+            el.play().then(() => setIsPlayingAudio(true)).catch(() => {});
+        }
+    }
 
     const ytHost = ['www', 'youtube', 'com'].join('.');
 
@@ -71,20 +95,24 @@ export default function Movies() {
                                 <strong>{selected?.title || 'YouTube video'}</strong>
                             </div>
                             {selected && selected.audioOnly ? (
-                                <div style={{ margin: '12px 0', borderRadius: '14px', border: '1px solid rgba(183, 229, 120, 0.25)', background: 'rgba(183, 229, 120, 0.05)', padding: '12px' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px', fontSize: '0.85rem', opacity: 0.85 }}>
-                                        <Volume2 size={16} color="#b7e578" />
-                                        <span>Compact Audio Bar · Tap play below</span>
+                                <div style={{ padding: '24px 18px', borderRadius: '14px', border: '1px solid rgba(183, 229, 120, 0.25)', background: 'rgba(183, 229, 120, 0.05)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', margin: '12px 0' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                        <Volume2 size={20} color="#b7e578" />
+                                        <div>
+                                            <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>{isPlayingAudio ? 'Sound playing…' : 'Tap Play Sound'}</div>
+                                            <div style={{ fontSize: '0.8rem', opacity: 0.7 }}>Video hidden · Audio mode</div>
+                                        </div>
                                     </div>
-                                    <div style={{ width: '100%', height: '64px', overflow: 'hidden', borderRadius: '10px', background: '#000' }}>
-                                        <iframe
-                                            key={`${selected.id}-audio`}
-                                            title={selected.title}
-                                            src={`https://${ytHost}/embed/${selected.youtubeId}?playsinline=1&rel=0&modestbranding=1`}
-                                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                                            style={{ width: '100%', height: '240px', marginTop: '-88px', border: 0, display: 'block' }}
-                                        />
-                                    </div>
+                                    <button type="button" className="primary" onClick={toggleAudio}>
+                                        {isPlayingAudio ? 'Pause' : 'Play Sound'}
+                                    </button>
+                                    <audio
+                                        ref={audioRef}
+                                        key={selected.id}
+                                        src={selected.youtubeUrl}
+                                        preload="auto"
+                                        onEnded={() => setIsPlayingAudio(false)}
+                                    />
                                 </div>
                             ) : selected && (
                                 <div className="movie-embed-wrap">
@@ -99,7 +127,9 @@ export default function Movies() {
                                     />
                                 </div>
                             )}
-                            {selected && <a className="movie-open-link" href={selected.youtubeUrl} target="_blank" rel="noreferrer">Open on YouTube <ExternalLink size={14} /></a>}
+                            {selected && !selected.isDirectAudio && (
+                                <a className="movie-open-link" href={selected.youtubeUrl} target="_blank" rel="noreferrer">Open on YouTube <ExternalLink size={14} /></a>
+                            )}
                         </article>
                         <div className="movie-list">
                             <div className="movie-list-head"><span>ON REPEAT QUEUE</span><span>{movies.length}</span></div>
@@ -108,10 +138,10 @@ export default function Movies() {
                                     type="button"
                                     className={`movie-list-item beat-pulse ${selected?.id === movie.id ? 'active' : ''}`}
                                     key={movie.id}
-                                    onClick={() => setSelected(movie)}
+                                    onClick={() => handleSelect(movie)}
                                 >
                                     <span className="movie-index">{String(index + 1).padStart(2, '0')}</span>
-                                    <span className="movie-list-copy"><strong>{movie.title}</strong><small>{movie.audioOnly ? 'YouTube · Audio Only' : 'YouTube'}</small></span>
+                                    <span className="movie-list-copy"><strong>{movie.title}</strong><small>{movie.audioOnly ? 'Audio Only' : 'YouTube'}</small></span>
                                     <span className="movie-play"><Play size={15} fill="currentColor" /></span>
                                 </button>
                             ))}
