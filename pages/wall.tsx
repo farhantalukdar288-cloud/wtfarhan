@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import { ArrowLeft, Heart, Send, Trash2 } from 'lucide-react';
+import { ArrowLeft, Heart, Send } from 'lucide-react';
 
 interface WallPost {
   id: string;
@@ -10,10 +10,14 @@ interface WallPost {
   message: string;
   likes: number;
   createdAt: string;
+  country?: string;
+  timeZone?: string;
 }
 
 const VIBE_TAGS = ['Confession', '3AM Thought', 'Random Fact', 'For Farhan'];
 const LIKED_STORAGE_KEY = 'wtfarhan_wall_liked_v1';
+const PAGE_SIZE = 24; // keeps the page light on phones
+const TILTS = [-2.5, 1.5, -1, 2.5, -1.8, 0.8];
 
 async function callWallApi(httpMethod: string, path: string, body: Record<string, unknown> = {}) {
   const res = await fetch('/api/backend', {
@@ -21,11 +25,38 @@ async function callWallApi(httpMethod: string, path: string, body: Record<string
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ httpMethod, path, body }),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || 'Request failed');
   }
   return data;
+}
+
+// Old posts have no country or time zone, so they show the date only.
+function formatStamp(post: WallPost) {
+  const date = new Date(post.createdAt);
+  if (Number.isNaN(date.getTime())) return '';
+  const options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
+  if (post.timeZone) {
+    options.hour = 'numeric';
+    options.minute = '2-digit';
+    options.timeZone = post.timeZone;
+  }
+  let text = '';
+  try {
+    text = date.toLocaleString('en-US', options);
+  } catch {
+    delete options.timeZone;
+    text = date.toLocaleString('en-US', options);
+  }
+  return post.country ? `${post.country} · ${text}` : text;
+}
+
+// The same post always gets the same tilt.
+function tiltFor(id: string) {
+  let sum = 0;
+  for (let i = 0; i < id.length; i++) sum += id.charCodeAt(i);
+  return TILTS[sum % TILTS.length];
 }
 
 export default function SecretWallPage() {
@@ -37,18 +68,11 @@ export default function SecretWallPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [likedIds, setLikedIds] = useState<string[]>([]);
-  const [adminPassword, setAdminPassword] = useState('');
+  const [visible, setVisible] = useState(PAGE_SIZE);
+  const [newId, setNewId] = useState('');
 
   useEffect(() => {
     try {
-      // Check common localStorage keys used by admin-notes page
-      const savedPass =
-        window.localStorage.getItem('farhan_admin_password') ||
-        window.localStorage.getItem('admin_password') ||
-        window.sessionStorage.getItem('farhan_admin_password') ||
-        '';
-      setAdminPassword(savedPass);
-
       const savedLikes = JSON.parse(window.localStorage.getItem(LIKED_STORAGE_KEY) || '[]');
       if (Array.isArray(savedLikes)) setLikedIds(savedLikes);
     } catch {
@@ -57,11 +81,9 @@ export default function SecretWallPage() {
 
     callWallApi('GET', '/api/wall')
       .then((data) => {
-        if (Array.isArray(data.posts)) {
-          setPosts(data.posts);
-        }
+        if (Array.isArray(data.posts)) setPosts(data.posts);
       })
-      .catch(() => {})
+      .catch(() => setError('Could not load the wall right now.'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -77,11 +99,12 @@ export default function SecretWallPage() {
         alias: alias.trim() || 'Anonymous',
         tag,
         message: trimmed,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
-      if (Array.isArray(data.posts)) {
-        setPosts(data.posts);
-      }
+      if (Array.isArray(data.posts)) setPosts(data.posts);
+      setNewId(data.post?.id || '');
       setMessage('');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
       setError(err?.message || 'Could not post right now.');
     } finally {
@@ -100,39 +123,13 @@ export default function SecretWallPage() {
       // Ignore
     }
 
-    setPosts((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, likes: (p.likes || 0) + 1 } : p))
-    );
+    setPosts((prev) => prev.map((p) => (p.id === id ? { ...p, likes: (p.likes || 0) + 1 } : p)));
 
     try {
       const data = await callWallApi('PATCH', '/api/wall', { id });
-      if (Array.isArray(data.posts)) {
-        setPosts(data.posts);
-      }
+      if (Array.isArray(data.posts)) setPosts(data.posts);
     } catch {
       // Keep optimistic count
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    const pass = adminPassword || window.prompt('Enter admin password to delete:') || '';
-    if (!pass) return;
-    try {
-      await callWallApi('DELETE', `/api/wall/${id}`, { password: pass });
-      setPosts((prev) => prev.filter((p) => p.id !== id));
-    } catch (err: any) {
-      alert(err?.message || 'Wrong password');
-    }
-  };
-
-  const formatDate = (iso: string) => {
-    try {
-      return new Date(iso).toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-      });
-    } catch {
-      return '';
     }
   };
 
@@ -143,297 +140,301 @@ export default function SecretWallPage() {
         <meta name="description" content="Leave an anonymous thought on Farhan's wall." />
       </Head>
 
-      <main className="site">
-        <div style={{ paddingTop: '28px' }}>
-          <Link href="/" className="back-link" style={{ marginBottom: 0 }}>
+      <main className="wall-page">
+        <section className="brick-wall">
+          <Link href="/" className="wall-back">
             <ArrowLeft size={16} /> Back
           </Link>
-        </div>
-
-        <section style={{ padding: '44px 0 68px', maxWidth: '880px', width: '100%', margin: '0 auto' }}>
-          <span
-            style={{
-              display: 'inline-block',
-              color: '#b7e578',
-              fontSize: '11px',
-              fontWeight: 800,
-              letterSpacing: '2.4px',
-              marginBottom: '12px',
-            }}
-          >
-            SHARED ARCHIVE WALL
-          </span>
-
-          <h1
-            style={{
-              fontSize: 'clamp(40px, 7vw, 72px)',
-              lineHeight: 0.98,
-              letterSpacing: '-3px',
-              margin: '0 0 14px',
-            }}
-          >
-            SECRET <em style={{ fontStyle: 'normal', color: '#b7e578' }}>WALL</em>
-          </h1>
-
-          <p style={{ color: '#9c9ea9', fontSize: '16px', lineHeight: 1.6, margin: '0 0 32px' }}>
-            Drop an anonymous note, confession, or 3AM thought. Everyone who visits after you will see it here.
-          </p>
-
-          <form
-            onSubmit={handlePost}
-            style={{
-              padding: '24px',
-              borderRadius: '24px',
-              border: '1px solid #2b2d3b',
-              background: 'linear-gradient(155deg, #151721, #0e0f15)',
-              display: 'grid',
-              gap: '16px',
-              marginBottom: '36px',
-            }}
-          >
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {VIBE_TAGS.map((item) => {
-                const active = tag === item;
-                return (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => setTag(item)}
-                    style={{
-                      padding: '7px 13px',
-                      borderRadius: '999px',
-                      border: active ? '1px solid #b7e578' : '1px solid #2c2e3c',
-                      background: active ? 'rgba(183, 229, 120, 0.14)' : '#101117',
-                      color: active ? '#b7e578' : '#9c9ea9',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {item}
-                  </button>
-                );
-              })}
-            </div>
-
-            <input
-              type="text"
-              value={alias}
-              onChange={(e) => setAlias(e.target.value)}
-              placeholder="Alias (optional — defaults to Anonymous)"
-              maxLength={36}
-              style={{
-                width: '100%',
-                border: '1px solid #2c2e3c',
-                borderRadius: '14px',
-                background: '#090a0e',
-                color: '#f3f1ec',
-                padding: '12px 15px',
-                fontSize: '14px',
-                outline: 'none',
-              }}
-            />
-
-            <textarea
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="Write something honest before you leave..."
-              rows={3}
-              maxLength={280}
-              required
-              style={{
-                width: '100%',
-                border: '1px solid #2c2e3c',
-                borderRadius: '14px',
-                background: '#090a0e',
-                color: '#f3f1ec',
-                padding: '13px 15px',
-                fontSize: '15px',
-                outline: 'none',
-                resize: 'vertical',
-                fontFamily: 'inherit',
-              }}
-            />
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-              <span style={{ color: '#6f717f', fontSize: '11px' }}>
-                {message.length}/280 • Public & permanent
-              </span>
-
-              <button
-                type="submit"
-                disabled={submitting || !message.trim()}
-                className="primary"
-                style={{
-                  border: 0,
-                  cursor: submitting || !message.trim() ? 'not-allowed' : 'pointer',
-                  opacity: submitting || !message.trim() ? 0.5 : 1,
-                  padding: '12px 20px',
-                  fontSize: '14px',
-                }}
-              >
-                {submitting ? 'Posting...' : 'Pin to Wall'} <Send size={15} />
-              </button>
-            </div>
-
-            {error && (
-              <p style={{ color: '#f87171', fontSize: '13px', margin: 0 }}>{error}</p>
-            )}
-          </form>
+          <h1 className="wall-title">SECRET WALL</h1>
 
           {loading ? (
-            <p style={{ color: '#9c9ea9', textAlign: 'center', padding: '32px 0', fontSize: '14px' }}>
-              Loading wall...
-            </p>
+            <p className="wall-info">Loading wall...</p>
           ) : posts.length === 0 ? (
-            <div
-              style={{
-                padding: '44px 24px',
-                borderRadius: '24px',
-                border: '1px dashed #323442',
-                background: 'rgba(19, 20, 27, 0.55)',
-                textAlign: 'center',
-              }}
-            >
-              <p
-                style={{
-                  color: '#f3f1ec',
-                  fontSize: 'clamp(17px, 4vw, 21px)',
-                  fontWeight: 600,
-                  lineHeight: 1.5,
-                  margin: 0,
-                }}
-              >
-                “No one has ever visited this site ’cause it’s mine — so be the first one.”
-              </p>
-            </div>
+            <p className="wall-info">The wall is empty. Pin the first note.</p>
           ) : (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
-                gap: '16px',
-              }}
-            >
-              {posts.map((post) => {
+            <div className="wall-notes">
+              {posts.slice(0, visible).map((post) => {
                 const isLiked = likedIds.includes(post.id);
                 return (
                   <article
                     key={post.id}
-                    style={{
-                      padding: '22px',
-                      borderRadius: '22px',
-                      border: '1px solid #252733',
-                      background: '#13141b',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      gap: '16px',
-                    }}
+                    className={post.id === newId ? 'paper is-new' : 'paper'}
+                    style={{ transform: `rotate(${tiltFor(post.id)}deg)` }}
                   >
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '12px' }}>
-                        <span
-                          style={{
-                            fontSize: '10px',
-                            fontWeight: 800,
-                            letterSpacing: '1.4px',
-                            color: '#b7e578',
-                            padding: '4px 10px',
-                            borderRadius: '999px',
-                            background: 'rgba(183, 229, 120, 0.1)',
-                          }}
-                        >
-                          {post.tag}
-                        </span>
-                        <span style={{ color: '#6f717f', fontSize: '11px' }}>
-                          {formatDate(post.createdAt)}
-                        </span>
-                      </div>
-
-                      <p
-                        style={{
-                          color: '#f3f1ec',
-                          fontSize: '15px',
-                          lineHeight: 1.6,
-                          margin: 0,
-                          whiteSpace: 'pre-wrap',
-                          wordBreak: 'break-word',
-                        }}
+                    <span className="pin" aria-hidden="true">
+                      📍
+                    </span>
+                    <span className="paper-tag">{post.tag}</span>
+                    <p className="paper-text">{post.message}</p>
+                    <div className="paper-row">
+                      <span>— {post.alias}</span>
+                      <button
+                        type="button"
+                        className="paper-like"
+                        onClick={() => handleReact(post.id)}
+                        aria-label="Like this note"
                       >
-                        {post.message}
-                      </p>
+                        <Heart size={14} fill={isLiked ? '#d6336c' : 'none'} color="#d6336c" />
+                        {post.likes || 0}
+                      </button>
                     </div>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        paddingTop: '12px',
-                        borderTop: '1px solid #252733',
-                      }}
-                    >
-                      <span style={{ color: '#9c9ea9', fontSize: '12px', fontWeight: 600 }}>
-                        — {post.alias}
-                      </span>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <button
-                          type="button"
-                          onClick={() => handleReact(post.id)}
-                          aria-label="React to note"
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            padding: '6px 11px',
-                            borderRadius: '999px',
-                            border: isLiked ? '1px solid rgba(183, 229, 120, 0.5)' : '1px solid #2c2e3c',
-                            background: isLiked ? 'rgba(183, 229, 120, 0.12)' : '#0e0f14',
-                            color: isLiked ? '#b7e578' : '#9c9ea9',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            cursor: isLiked ? 'default' : 'pointer',
-                          }}
-                        >
-                          <Heart size={13} fill={isLiked ? '#b7e578' : 'none'} />
-                          {post.likes || 0}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(post.id)}
-                          aria-label="Delete post (Admin)"
-                          title="Admin Delete"
-                          style={{
-                            display: 'grid',
-                            placeItems: 'center',
-                            width: '30px',
-                            height: '30px',
-                            borderRadius: '999px',
-                            border: '1px solid #2c2e3c',
-                            background: '#0e0f14',
-                            color: '#6f717f',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </div>
+                    <time className="paper-time">{formatStamp(post)}</time>
                   </article>
                 );
               })}
             </div>
           )}
+
+          {posts.length > visible && (
+            <button type="button" className="wall-more" onClick={() => setVisible(visible + PAGE_SIZE)}>
+              Show more notes
+            </button>
+          )}
         </section>
 
-        <footer>
-          <span>© 2026 FARHAN</span>
-          <span>Made for my world.</span>
-        </footer>
+        <form className="wall-form" onSubmit={handlePost}>
+          <div className="wall-tags">
+            {VIBE_TAGS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={tag === item ? 'wall-tag is-active' : 'wall-tag'}
+                onClick={() => setTag(item)}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+          <input
+            value={alias}
+            onChange={(e) => setAlias(e.target.value)}
+            placeholder="Alias (optional)"
+            maxLength={36}
+          />
+          <textarea
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="Write something honest before you leave..."
+            rows={3}
+            maxLength={280}
+            required
+          />
+          <div className="wall-send">
+            <span>{message.length}/280 • Public &amp; permanent</span>
+            <button type="submit" className="primary" disabled={submitting || !message.trim()}>
+              {submitting ? 'Pinning...' : 'Pin to Wall'} <Send size={15} />
+            </button>
+          </div>
+          {error && <p className="wall-error">{error}</p>}
+        </form>
       </main>
+
+      <style jsx global>{`
+        .wall-page {
+          position: relative;
+          width: 100%;
+        }
+        .brick-wall {
+          min-height: 100vh;
+          min-height: 100svh;
+          padding: 22px 18px 48px;
+          background-color: #8f3b2a;
+          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Crect width='120' height='60' fill='%23c9b8a6'/%3E%3Cg fill='%239c432f'%3E%3Crect x='2' y='2' width='56' height='26' rx='2'/%3E%3Crect x='-28' y='32' width='56' height='26' rx='2'/%3E%3Crect x='92' y='32' width='56' height='26' rx='2'/%3E%3C/g%3E%3Cg fill='%23883726'%3E%3Crect x='62' y='2' width='56' height='26' rx='2'/%3E%3Crect x='32' y='32' width='56' height='26' rx='2'/%3E%3C/g%3E%3C/svg%3E");
+          box-shadow: inset 0 0 90px rgba(0, 0, 0, 0.55);
+        }
+        .wall-back {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 8px 14px;
+          border-radius: 999px;
+          background: rgba(11, 12, 16, 0.8);
+          font-size: 13px;
+        }
+        .wall-title {
+          margin: 18px 0 30px;
+          text-align: center;
+          color: #fff;
+          font-size: clamp(34px, 9vw, 70px);
+          text-shadow: 0 4px 0 rgba(0, 0, 0, 0.45);
+        }
+        .wall-info {
+          width: max-content;
+          max-width: 100%;
+          margin: 60px auto;
+          padding: 12px 18px;
+          border-radius: 12px;
+          background: rgba(11, 12, 16, 0.8);
+          text-align: center;
+        }
+        .wall-notes {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+          gap: 34px 22px;
+          max-width: 1180px;
+          margin: 0 auto;
+          align-items: start;
+        }
+        .paper {
+          position: relative;
+          padding: 30px 18px 14px;
+          background: #fdfcf7;
+          color: #222;
+          border-radius: 3px;
+          box-shadow: 0 10px 18px rgba(0, 0, 0, 0.4);
+        }
+        .pin {
+          position: absolute;
+          top: -14px;
+          left: 50%;
+          margin-left: -13px;
+          font-size: 26px;
+        }
+        .paper-tag {
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 1.4px;
+          text-transform: uppercase;
+          color: #8f3b2a;
+        }
+        .paper-text {
+          margin: 10px 0 16px;
+          font-size: 16px;
+          line-height: 1.55;
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+        }
+        .paper-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          font-size: 13px;
+          font-weight: 700;
+          overflow-wrap: anywhere;
+        }
+        .paper-like {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          border: 1px solid #ddd8cc;
+          border-radius: 999px;
+          background: #fff;
+          color: #222;
+          padding: 5px 10px;
+          cursor: pointer;
+        }
+        .paper-time {
+          display: block;
+          margin-top: 10px;
+          padding-top: 8px;
+          border-top: 1px dashed #d5cfc0;
+          font-size: 11px;
+          color: #77736a;
+        }
+        .paper.is-new {
+          animation: pin-drop 0.6s ease-out;
+        }
+        .paper.is-new .pin {
+          animation: pin-stab 0.5s 0.4s ease-out backwards;
+        }
+        @keyframes pin-drop {
+          from {
+            opacity: 0;
+            scale: 1.35;
+          }
+          to {
+            opacity: 1;
+            scale: 1;
+          }
+        }
+        @keyframes pin-stab {
+          from {
+            opacity: 0;
+            translate: 0 -28px;
+          }
+          to {
+            opacity: 1;
+            translate: 0 0;
+          }
+        }
+        .wall-more {
+          display: block;
+          margin: 36px auto 0;
+          padding: 11px 20px;
+          border: 0;
+          border-radius: 999px;
+          background: #fdfcf7;
+          color: #222;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .wall-form {
+          display: grid;
+          gap: 14px;
+          max-width: 700px;
+          margin: 0 auto;
+          padding: 28px 18px 110px;
+        }
+        .wall-tags {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+        .wall-tag {
+          padding: 8px 13px;
+          border-radius: 999px;
+          border: 1px solid #2c2e3c;
+          background: #101117;
+          color: #9c9ea9;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .wall-tag.is-active {
+          border-color: #b7e578;
+          color: #b7e578;
+        }
+        .wall-form input,
+        .wall-form textarea {
+          width: 100%;
+          border: 1px solid #2c2e3c;
+          border-radius: 14px;
+          background: #090a0e;
+          color: #f3f1ec;
+          padding: 13px 15px;
+          font-family: inherit;
+          font-size: 16px;
+        }
+        .wall-send {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          color: #9c9ea9;
+          font-size: 12px;
+        }
+        .wall-send button {
+          border: 0;
+          cursor: pointer;
+        }
+        .wall-send button:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+        .wall-error {
+          margin: 0;
+          color: #f87171;
+          font-size: 13px;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .paper.is-new,
+          .paper.is-new .pin {
+            animation: none;
+          }
+        }
+      `}</style>
     </>
   );
 }
