@@ -108,7 +108,6 @@ export default function Playlist() {
                         </div>
                     </section>
                 )}
-                <footer><span>© 2026 FARHAN</span><span>My current rotation.</span></footer>
             </main>
         </>
     );

@@ -47,7 +47,6 @@ export default function Interests() {
                         <ArrowUpRight className="interest-arrow" size={20} />
                     </Link>
                 </section>
-                <footer><span>© 2026 FARHAN</span><span>Made for my world.</span></footer>
             </main>
         </>
     );

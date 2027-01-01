@@ -98,10 +98,6 @@ export default function Note() {
             ← Back home
           </Link>
         </section>
-        <footer>
-          <span>© 2026 FARHAN</span>
-          <span>Made for my world.</span>
-        </footer>
       </main>
     </>
   );

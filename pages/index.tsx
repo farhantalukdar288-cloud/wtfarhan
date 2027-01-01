@@ -1,6 +1,6 @@
 import Head from 'next/head';
 import Link from 'next/link';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import MagnetCard from '../components/MagnetCard';
 import CheekyLink from '../components/CheekyLink';
 
@@ -21,9 +21,7 @@ export default function Home() {
                     </div>
                 </nav>
                 <section className="hero">
-                    <div className="eyebrow"><Sparkles size={15} /> PERSONAL SPACE</div>
                     <h1>Hey, I’m <em>FARHAN.</em></h1>
-                    <p className="lead">Welcome to my little corner of the internet — everything here is about me, my links, and the places you can find me online.</p>
                     <div className="actions">
                         <Link href="/about" className="primary">Get to know me <ArrowRight size={18} /></Link>
                         <Link href="/contact" className="secondary">Contact me</Link>
@@ -41,7 +39,6 @@ export default function Home() {
                     <article className="snow-card"><MagnetCard><span className="num">09</span><h2>Secret Wall</h2><p>Leave an anonymous thought on the wall for the next visitor to find.</p><Link href="/wall">Leave a mark →</Link></MagnetCard></article>
                     <article className="snow-card"><MagnetCard><span className="num">10</span><h2>3 Shots</h2><p>Three questions. No cheating, cuh.</p><Link href="/quiz">Take a shot →</Link></MagnetCard></article>
                 </section>
-                <footer><span>© 2026 FARHAN</span><span>Made for my world.</span></footer>
             </main>
         </>
     );

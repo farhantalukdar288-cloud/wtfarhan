@@ -40,7 +40,7 @@ export default function Socials() {
                         ))}
                     </div>
                 </section>
-                <footer><Link href="/">← Home</Link><span>Public profiles only</span></footer>
+                <footer><Link href="/">← Home</Link></footer>
             </main>
         </>
     );

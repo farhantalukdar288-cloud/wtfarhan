@@ -107,7 +107,6 @@ export default function About() {
         </section>
         <footer>
           <Link href="/">← Home</Link>
-          <span>FARHAN</span>
         </footer>
       </main>
     </>

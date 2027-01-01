@@ -149,7 +149,6 @@ export default function Movies() {
                         </div>
                     </section>
                 )}
-                <footer><span>© 2026 FARHAN</span><span>My little collection.</span></footer>
             </main>
         </>
     );
