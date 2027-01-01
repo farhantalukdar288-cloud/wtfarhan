@@ -357,11 +357,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const tag = allowedTags.includes(rawTag) ? rawTag : '3AM Thought';
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
+      // Vercel adds the visitor's country; the time zone comes from the browser.
+      const countryHeader = String(req.headers['x-vercel-ip-country'] || '');
+      const country = /^[A-Z]{2}$/.test(countryHeader) ? countryHeader : '';
+      const rawZone = String(body.timeZone || '');
+      const timeZone = /^[A-Za-z0-9_+\-\/]{1,64}$/.test(rawZone) ? rawZone : '';
+
       const post = {
         id,
         alias,
         tag,
         message,
+        country,
+        timeZone,
         likes: 0,
         createdAt: new Date().toISOString(),
       };
